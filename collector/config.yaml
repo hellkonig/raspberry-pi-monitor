@@ -1,0 +1,29 @@
+collector:
+  interval_seconds: 10
+  log_level: INFO
+  metrics_port: 5000
+
+influxdb:
+  url: "http://influxdb:8086"
+  org: "raspberry-pi"
+  bucket: "raspberry_pi"
+  timeout_seconds: 10
+
+sensors:
+  cpu_temp:
+    paths:
+      - "/sys/class/thermal/thermal_zone0/temp"   # Common on most Linux
+      - "/sys/class/thermal/thermal_zone1/temp"   # Alternative
+    unit: "celsius"
+    divisor: 1000
+    description: "CPU temperature in Celsius"
+  cpu_frequency:
+    paths:
+      - "/sys/devices/system/cpu/cpu0/cpufreq/scaling_cur_freq"  # Common
+      - "/sys/devices/system/cpu/cpu1/cpufreq/scaling_cur_freq"  # Multi-core
+    unit: "mhz"
+    divisor: 1000
+    description: "CPU frequency in MHz"
+
+retention:
+  days: 30
