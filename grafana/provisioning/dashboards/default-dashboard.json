@@ -75,7 +75,7 @@
             "type": "influxdb",
             "uid": "InfluxDB"
           },
-          "query": "from(bucket: \"raspberry_pi\")\n  |> range(start: -1h)\n  |> filter(fn: (r) => r._measurement == \"cpu_temperature\")\n  |> filter(fn: (r) => r._field == \"value\")\n  |> last()",
+          "query": "from(bucket: \"raspberry_pi\")\n  |> range(start: -$__range)\n  |> filter(fn: (r) => r._measurement == \"cpu_temperature\")\n  |> filter(fn: (r) => r._field == \"value\")\n  |> last()",
           "refId": "A"
         }
       ],
@@ -160,7 +160,7 @@
             "type": "influxdb",
             "uid": "InfluxDB"
           },
-          "query": "from(bucket: \"raspberry_pi\")\n  |> range(start: -1h)\n  |> filter(fn: (r) => r._measurement == \"cpu_temperature\")\n  |> filter(fn: (r) => r._field == \"value\")",
+          "query": "from(bucket: \"raspberry_pi\")\n  |> range(start: -$__range)\n  |> filter(fn: (r) => r._measurement == \"cpu_temperature\")\n  |> filter(fn: (r) => r._field == \"value\")",
           "refId": "A"
         }
       ],
@@ -230,7 +230,7 @@
             "type": "influxdb",
             "uid": "InfluxDB"
           },
-          "query": "from(bucket: \"raspberry_pi\")\n  |> range(start: -1h)\n  |> filter(fn: (r) => r._measurement == \"cpu_frequency\")\n  |> filter(fn: (r) => r._field == \"value\")\n  |> last()",
+          "query": "from(bucket: \"raspberry_pi\")\n  |> range(start: -$__range)\n  |> filter(fn: (r) => r._measurement == \"cpu_frequency\")\n  |> filter(fn: (r) => r._field == \"value\")\n  |> last()",
           "refId": "A"
         }
       ],
@@ -315,7 +315,7 @@
             "type": "influxdb",
             "uid": "InfluxDB"
           },
-          "query": "from(bucket: \"raspberry_pi\")\n  |> range(start: -1h)\n  |> filter(fn: (r) => r._measurement == \"cpu_frequency\")\n  |> filter(fn: (r) => r._field == \"value\")",
+          "query": "from(bucket: \"raspberry_pi\")\n  |> range(start: -$__range)\n  |> filter(fn: (r) => r._measurement == \"cpu_frequency\")\n  |> filter(fn: (r) => r._field == \"value\")",
           "refId": "A"
         }
       ],
