@@ -33,7 +33,7 @@ A containerized monitoring dashboard for Raspberry Pi that tracks CPU temperatur
 ## Prerequisites
 
 - Docker with Docker Compose
-- Access to `/sys` filesystem (on Raspberry Pi or x86 with simulated data)
+- A Linux host with readable CPU temperature and frequency files under `/sys`
 
 ## Quick Start
 
@@ -62,10 +62,10 @@ Required settings in `.env`:
 
 ```bash
 # Start all containers
-docker-compose up -d
+docker compose up --build -d
 
 # Check status
-docker-compose ps
+docker compose ps
 ```
 
 ### 4. Access Dashboard
@@ -93,11 +93,22 @@ Edit `.env`:
 INFLUXDB_RETENTION=30d
 ```
 
-### Add More Metrics
+### Sensor Paths
 
-1. Add sensor path to `collector/config.yaml`
-2. Implement reader in `collector/src/infrastructure/sensor_reader.py`
-3. Add to collection in `collector/src/application/collector_service.py`
+Sensor fallback paths are configured in `collector/config.yaml`:
+
+```yaml
+sensors:
+  cpu_temp:
+    paths:
+      - "/sys/class/thermal/thermal_zone0/temp"
+      - "/sys/class/thermal/thermal_zone1/temp"
+    unit: "celsius"
+    divisor: 1000
+```
+
+The current collector reads CPU temperature and CPU frequency. Adding new metrics still
+requires code changes in the sensor reader and collector service.
 
 ## Monitoring Services
 
@@ -105,25 +116,28 @@ INFLUXDB_RETENTION=30d
 
 ```bash
 # All containers
-docker-compose logs -f
+docker compose logs -f
 
 # Specific container
-docker-compose logs -f collector
-docker-compose logs -f influxdb
-docker-compose logs -f grafana
+docker compose logs -f collector
+docker compose logs -f influxdb
+docker compose logs -f grafana
 ```
 
 ### Health Checks
 
+The collector serves `/health` and `/metrics` on port `5000` inside the collector
+container. The current Compose file does not publish this port to the host.
+
 ```bash
 # Collector health
-curl http://localhost:5000/health
+docker compose exec collector python -c "from urllib.request import urlopen; print(urlopen('http://localhost:5000/health').read().decode())"
 
 # Grafana health
 curl http://localhost:3000/api/health
 
 # Prometheus metrics
-curl http://localhost:5000/metrics
+docker compose exec collector python -c "from urllib.request import urlopen; print(urlopen('http://localhost:5000/metrics').read().decode())"
 ```
 
 ## Maintenance
@@ -131,21 +145,21 @@ curl http://localhost:5000/metrics
 ### Stop Services
 
 ```bash
-docker-compose down
+docker compose down
 ```
 
 ### Update
 
 ```bash
 git pull
-docker-compose build
-docker-compose up -d
+docker compose build
+docker compose up -d
 ```
 
 ### Clear All Data
 
 ```bash
-docker-compose down -v
+docker compose down -v
 ```
 
 ## Project Structure
@@ -167,7 +181,8 @@ raspberry-pi-monitor/
 │   │   ├── infrastructure/ # External integrations
 │   │   └── application/   # Business logic
 │   ├── config.yaml         # Default config
-│   ├── pyproject.toml      # Python dependencies
+│   ├── tests/              # Unit tests
+│   ├── pyproject.toml      # Python package metadata and dependencies
 │   └── Dockerfile          # Container image
 │
 ├── grafana/                # Grafana provisioning
@@ -175,17 +190,31 @@ raspberry-pi-monitor/
 │       ├── datasources/    # Auto-provisioned data sources
 │       └── dashboards/     # Pre-configured dashboards
 │
-└── scripts/               # Utility scripts
+└── docs/                  # Refactor plans and durable project notes
+```
+
+## Development Checks
+
+Run these from the repository root unless noted:
+
+```bash
+docker compose config
+python3 -m compileall collector/src
+
+cd collector
+python3 -m pytest
+ruff check .
+ruff format --check .
 ```
 
 ## Troubleshooting
 
 ### No Data in Grafana
 
-1. Check collector logs: `docker-compose logs collector`
+1. Check collector logs: `docker compose logs collector`
 2. Verify InfluxDB is receiving data:
    ```bash
-   docker-compose exec influxdb influx query 'from(bucket:"raspberry_pi") |> limit(n:5)'
+   docker compose exec influxdb influx query 'from(bucket:"raspberry_pi") |> limit(n:5)'
    ```
 3. Check `/sys` mounts are accessible from container
 

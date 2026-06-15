@@ -69,6 +69,87 @@ Exit criteria:
 - CI runs on pull requests.
 - Documentation does not claim nonexistent files or endpoints.
 
+### Issue #2 Detailed Plan: Baseline Coverage And CI
+GitHub issue `#2` tracks this milestone. Treat this work as a safety baseline before
+changing runtime behavior in later milestones.
+
+Starting point before issue `#2` work:
+- `collector/pyproject.toml` defines `pytest`, `pytest-cov`, and `ruff` as optional dev
+  dependencies, but there is no `collector/tests/` suite yet.
+- Runtime code has testable units for settings loading, sensor fallback reads, collection
+  orchestration, and InfluxDB point construction.
+- `README.md` and `SPEC.md` mention files or behavior that do not fully match the
+  repository, including nonexistent test files, `requirements.txt`, scripts, and some
+  host mount/config path details.
+
+Implementation steps:
+1. Create a focused test layout under `collector/tests/unit/` with shared fixtures only
+   when duplication becomes meaningful.
+2. Add sensor reader tests for:
+   - reading the first available configured path;
+   - falling back when earlier paths are missing;
+   - raising a clear error when no configured path exists;
+   - raising on invalid numeric sensor content;
+   - preserving current CPU temperature and frequency names, units, divisors, and tags.
+3. Add settings tests for:
+   - loading defaults when `collector/config.yaml` is absent;
+   - loading collector, InfluxDB, retention, and sensor values from YAML;
+   - converting a single sensor path string into a one-item list;
+   - applying environment overrides for required runtime values such as
+     `INFLUXDB_TOKEN`;
+   - preserving the current `get_sensor_paths()` behavior for missing sensors.
+4. Add collector service tests with fake sensor and storage ports for:
+   - one successful collection cycle writing temperature and frequency readings;
+   - `last_collection_time` being updated after successful writes;
+   - sensor failures propagating from the cycle so the outer loop can log them;
+   - storage failures propagating and not being silently swallowed.
+5. Add InfluxDB writer tests without requiring a real InfluxDB service by monkeypatching
+   the client and write API. Cover:
+   - measurement name, `value` field, `unit` tag, timestamp, and custom tags for one
+     reading;
+   - batch writes preserving all readings;
+   - failures being logged and re-raised.
+6. Add pull-request CI under `.github/workflows/` that runs from the repository root and
+   verifies:
+   - `python3 -m compileall collector/src`;
+   - install of `collector` with dev dependencies;
+   - `ruff check .` and `ruff format --check .` from `collector/`;
+   - `python3 -m pytest` from `collector/`.
+7. Update `README.md` and `SPEC.md` so they describe the files, commands, endpoints, and
+   configuration that actually exist after the baseline work.
+
+Documentation cleanup checklist:
+- Replace nonexistent `requirements.txt` references with `collector/pyproject.toml`.
+- Remove or add any referenced `scripts/` paths instead of leaving stale entries.
+- Align documented sensor config with the current `paths` list format.
+- Align host mount paths, collector health/metrics endpoints, and Docker Compose command
+  spelling with the checked-in `docker-compose.yml`.
+- Avoid documenting future milestone behavior as if it already exists.
+
+Acceptance details:
+- The default unit suite must not require Raspberry Pi hardware, Docker, InfluxDB, or
+  Grafana.
+- Tests should use temporary files and fake ports rather than `/sys` or network services.
+- Baseline tests should avoid changing measurement names, tags, endpoint paths, or
+  collection behavior.
+- Any small extraction made only to enable tests must be behavior-preserving and covered
+  in the same change.
+- CI should fail on syntax errors, lint issues, formatting drift, and unit test failures.
+
+Out of scope for issue `#2`:
+- Replacing raw sensor config with typed Pydantic models.
+- Renaming `domain/interfaces.py` to `domain/ports.py`.
+- Generic multi-sensor collection.
+- New health endpoint semantics beyond documenting the current `/health` and `/metrics`.
+- InfluxDB integration tests or Docker Compose smoke tests.
+
+Implementation status:
+- Unit tests now cover sensor fallback reads, settings loading and environment overrides,
+  collection-cycle success and failure behavior, and InfluxDB point construction.
+- CI is defined in `.github/workflows/ci.yml`.
+- `README.md` and `SPEC.md` describe the current repository structure, Compose behavior,
+  collector endpoints, configuration, and local verification commands.
+
 ## Milestone 2: Make Configuration A Typed Contract
 Replace loosely typed sensor config with validated Pydantic models.
 
@@ -209,7 +290,8 @@ framework unless the project scope changes.
 
 ## Issue Tracking
 Create one GitHub issue per actionable group above and link the implementation PR.
-Use milestones to track delivery order:
+Use milestones to track delivery order. The numbers below are roadmap order, not
+necessarily GitHub issue numbers:
 
 1. Baseline and CI
 2. Typed configuration

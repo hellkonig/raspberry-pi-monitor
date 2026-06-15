@@ -1,11 +1,9 @@
 import logging
 import signal
 import time
-from typing import Optional
 
 from src.config.settings import Settings
-from src.domain.entities import SystemMetrics
-from src.domain.interfaces import SensorReader, MetricsStorage
+from src.domain.interfaces import MetricsStorage, SensorReader
 
 logger = logging.getLogger(__name__)
 
@@ -18,7 +16,7 @@ class CollectorService:
         self._storage = storage
         self._settings = settings
         self._running = False
-        self._last_collection_time: Optional[float] = None
+        self._last_collection_time: float | None = None
 
     def start(self) -> None:
         """Main collection loop."""
@@ -64,6 +62,6 @@ class CollectorService:
         logger.info(f"Received signal {signum}, shutting down...")
         self._running = False
 
-    def get_last_collection_time(self) -> Optional[float]:
+    def get_last_collection_time(self) -> float | None:
         """Get timestamp of last successful collection."""
         return self._last_collection_time
