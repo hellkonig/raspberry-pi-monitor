@@ -1,4 +1,3 @@
-from abc import ABC, abstractmethod
 from typing import Protocol
 
 from src.domain.entities import SensorReading

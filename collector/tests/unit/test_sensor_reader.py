@@ -1,0 +1,63 @@
+from pathlib import Path
+
+import pytest
+
+from src.infrastructure.sensor_reader import HostSensorReader
+
+
+def write_sensor(path: Path, value: str) -> str:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(value, encoding="utf-8")
+    return str(path)
+
+
+def test_temperature_reads_first_available_path(tmp_path: Path) -> None:
+    first_path = write_sensor(tmp_path / "thermal_zone0" / "temp", "42000\n")
+    second_path = write_sensor(tmp_path / "thermal_zone1" / "temp", "99000\n")
+
+    reader = HostSensorReader(temp_paths=[first_path, second_path])
+
+    reading = reader.read_cpu_temperature()
+
+    assert reading.name == "cpu_temperature"
+    assert reading.value == 42.0
+    assert reading.unit == "celsius"
+    assert reading.tags == {"sensor": "thermal_zone0"}
+
+
+def test_temperature_falls_back_to_later_path(tmp_path: Path) -> None:
+    missing_path = tmp_path / "missing" / "temp"
+    fallback_path = write_sensor(tmp_path / "thermal_zone1" / "temp", "36000\n")
+
+    reader = HostSensorReader(temp_paths=[str(missing_path), fallback_path])
+
+    reading = reader.read_cpu_temperature()
+
+    assert reading.value == 36.0
+
+
+def test_temperature_raises_when_no_path_exists(tmp_path: Path) -> None:
+    reader = HostSensorReader(temp_paths=[str(tmp_path / "missing" / "temp")])
+
+    with pytest.raises(FileNotFoundError, match="None of the paths exist"):
+        reader.read_cpu_temperature()
+
+
+def test_temperature_raises_for_invalid_numeric_content(tmp_path: Path) -> None:
+    temp_path = write_sensor(tmp_path / "thermal_zone0" / "temp", "not-a-number\n")
+    reader = HostSensorReader(temp_paths=[temp_path])
+
+    with pytest.raises(ValueError):
+        reader.read_cpu_temperature()
+
+
+def test_frequency_uses_current_name_unit_divisor_and_tags(tmp_path: Path) -> None:
+    freq_path = write_sensor(tmp_path / "cpu0" / "cpufreq" / "scaling_cur_freq", "1500000\n")
+    reader = HostSensorReader(freq_paths=[freq_path])
+
+    reading = reader.read_cpu_frequency()
+
+    assert reading.name == "cpu_frequency"
+    assert reading.value == 1500.0
+    assert reading.unit == "mhz"
+    assert reading.tags == {"cpu": "cpu0"}
