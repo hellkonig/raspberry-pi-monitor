@@ -149,6 +149,10 @@ Implementation status:
 - CI is defined in `.github/workflows/ci.yml`.
 - `README.md` and `SPEC.md` describe the current repository structure, Compose behavior,
   collector endpoints, configuration, and local verification commands.
+- PR review clarifications were folded back into the docs: `README.md` now states the
+  operator-facing configuration guidance, and `SPEC.md` documents the general
+  configuration resolution model without turning PR implementation details into durable
+  architecture documentation.
 
 ## Milestone 2: Make Configuration A Typed Contract
 Replace loosely typed sensor config with validated Pydantic models.

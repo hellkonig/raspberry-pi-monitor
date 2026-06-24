@@ -149,6 +149,40 @@ The collector supports environment overrides for collector and InfluxDB settings
 `COLLECTOR_INTERVAL`, `COLLECTOR_LOG_LEVEL`, `COLLECTOR_METRICS_PORT`, `INFLUXDB_URL`,
 `INFLUXDB_ORG`, `INFLUXDB_BUCKET`, `INFLUXDB_TOKEN`, and `INFLUXDB_TIMEOUT`.
 
+### Configuration Resolution
+
+The collector builds one validated `Settings` object at startup. That object is the
+runtime source of truth. Configuration values are resolved in this order:
+
+1. Code defaults in `collector/src/config/settings.py`.
+2. Project defaults in `collector/config.yaml`.
+3. Operator overrides from environment variables and `.env`.
+
+YAML and environment variables have different roles:
+
+- `collector/config.yaml` stores non-secret project defaults, such as collection
+  intervals, sensor paths, and default InfluxDB connection names.
+- Environment variables store deployment-specific values and secrets, especially
+  `INFLUXDB_TOKEN`, which should not be committed to the repository.
+
+Current collector setting sources:
+
+| Setting | Code default | YAML key | Environment override |
+|---------|--------------|----------|----------------------|
+| Collector interval | `10` | `collector.interval_seconds` | `COLLECTOR_INTERVAL` |
+| Collector log level | `INFO` | `collector.log_level` | `COLLECTOR_LOG_LEVEL` |
+| Collector metrics port | `5000` | `collector.metrics_port` | `COLLECTOR_METRICS_PORT` |
+| InfluxDB URL | `http://influxdb:8086` | `influxdb.url` | `INFLUXDB_URL` |
+| InfluxDB org | `raspberry-pi` | `influxdb.org` | `INFLUXDB_ORG` |
+| InfluxDB bucket | `raspberry_pi` | `influxdb.bucket` | `INFLUXDB_BUCKET` |
+| InfluxDB token | `None` | `influxdb.token` | `INFLUXDB_TOKEN` |
+| InfluxDB timeout | `10` | `influxdb.timeout_seconds` | `INFLUXDB_TIMEOUT` |
+| Retention days | `30` | `retention.days` | None in the collector settings |
+| Sensor paths | Empty | `sensors.<name>.paths` | None in the collector settings |
+
+Environment overrides apply to collector and InfluxDB settings only. Sensor paths and
+retention days are currently configured through YAML.
+
 ## Stored Measurements
 
 The current collector writes one InfluxDB point per reading:

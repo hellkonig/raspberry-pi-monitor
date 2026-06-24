@@ -77,6 +77,10 @@ Open your browser:
 
 ## Configuration
 
+Use `collector/config.yaml` for non-secret collector defaults such as intervals and
+sensor paths. Use `.env` for deployment-specific values and secrets such as
+`INFLUXDB_TOKEN`. When both are set, environment variables override YAML values.
+
 ### Change Collection Interval
 
 Edit `collector/config.yaml`:
@@ -84,6 +88,12 @@ Edit `collector/config.yaml`:
 ```yaml
 collector:
   interval_seconds: 10  # Change this value
+```
+
+Or override it for a deployment with an environment variable:
+
+```bash
+COLLECTOR_INTERVAL=30
 ```
 
 ### Change Data Retention
