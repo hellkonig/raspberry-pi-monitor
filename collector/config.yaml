@@ -16,6 +16,8 @@ sensors:
       - "/sys/class/thermal/thermal_zone1/temp"   # Alternative
     unit: "celsius"
     divisor: 1000
+    tags:
+      sensor: "thermal_zone0"
     description: "CPU temperature in Celsius"
   cpu_frequency:
     paths:
@@ -23,6 +25,8 @@ sensors:
       - "/sys/devices/system/cpu/cpu1/cpufreq/scaling_cur_freq"  # Multi-core
     unit: "mhz"
     divisor: 1000
+    tags:
+      cpu: "cpu0"
     description: "CPU frequency in MHz"
 
 retention:

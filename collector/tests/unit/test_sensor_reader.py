@@ -2,6 +2,7 @@ from pathlib import Path
 
 import pytest
 
+from src.config.settings import SensorSettings
 from src.infrastructure.sensor_reader import HostSensorReader
 
 
@@ -61,3 +62,22 @@ def test_frequency_uses_current_name_unit_divisor_and_tags(tmp_path: Path) -> No
     assert reading.value == 1500.0
     assert reading.unit == "mhz"
     assert reading.tags == {"cpu": "cpu0"}
+
+
+def test_temperature_uses_configured_unit_divisor_and_tags(tmp_path: Path) -> None:
+    temp_path = write_sensor(tmp_path / "thermal_zone0" / "temp", "42000\n")
+    reader = HostSensorReader(
+        temp_settings=SensorSettings(
+            paths=[temp_path],
+            unit="fahrenheit_source",
+            divisor=100,
+            tags={"sensor": "custom-zone", "board": "pi"},
+        )
+    )
+
+    reading = reader.read_cpu_temperature()
+
+    assert reading.name == "cpu_temperature"
+    assert reading.value == 420.0
+    assert reading.unit == "fahrenheit_source"
+    assert reading.tags == {"sensor": "custom-zone", "board": "pi"}
