@@ -166,7 +166,7 @@ def test_get_sensor_paths_returns_empty_list_for_missing_sensor(
         ),
         (
             "collector:\n  log_level: VERBOSE\ninfluxdb:\n  token: token\n",
-            "log_level must be one of",
+            "unsupported log_level 'VERBOSE'",
         ),
         (
             "influxdb:\n  token: token\n  timeout_seconds: 0\n",
@@ -184,6 +184,7 @@ def test_get_sensor_paths_returns_empty_list_for_missing_sensor(
             "influxdb:\n  token: token\nsensors:\n  cpu_temp:\n    divisor: 0\n",
             "greater than 0",
         ),
+        ("influxdb:\n  token: '   '\n", "influxdb token must not be empty"),
     ],
 )
 def test_from_yaml_rejects_invalid_values(

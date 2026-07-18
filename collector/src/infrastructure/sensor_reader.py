@@ -7,41 +7,32 @@ from src.domain.entities import SensorReading
 
 logger = logging.getLogger(__name__)
 
-DEFAULT_TEMPERATURE_PATHS = [
-    "/sys/class/thermal/thermal_zone0/temp",
-    "/sys/class/thermal/thermal_zone1/temp",
-]
-DEFAULT_FREQUENCY_PATHS = [
-    "/sys/devices/system/cpu/cpu0/cpufreq/scaling_cur_freq",
-    "/sys/devices/system/cpu/cpu1/cpufreq/scaling_cur_freq",
-]
-
 
 class HostSensorReader:
-    """Reads CPU metrics from /sys filesystem (host mounted)."""
+    """Reads configured CPU metrics from the host `/sys` filesystem."""
 
-    def __init__(
-        self,
-        temp_settings: SensorSettings | None = None,
-        freq_settings: SensorSettings | None = None,
-        temp_paths: list[str] | None = None,
-        freq_paths: list[str] | None = None,
-    ):
-        self._temp_settings = temp_settings or SensorSettings(
-            paths=temp_paths or DEFAULT_TEMPERATURE_PATHS,
-            unit="celsius",
-            divisor=1000,
-            tags={"sensor": "thermal_zone0"},
-        )
-        self._freq_settings = freq_settings or SensorSettings(
-            paths=freq_paths or DEFAULT_FREQUENCY_PATHS,
-            unit="mhz",
-            divisor=1000,
-            tags={"cpu": "cpu0"},
-        )
+    def __init__(self, temp_settings: SensorSettings, freq_settings: SensorSettings):
+        """Initialize the file-backed CPU sensor reader.
+
+        Args:
+            temp_settings: Validated configuration for the CPU temperature sensor.
+            freq_settings: Validated configuration for the CPU frequency sensor.
+        """
+        self._temp_settings = temp_settings
+        self._freq_settings = freq_settings
 
     def _read_file(self, paths: list[str]) -> str:
-        """Try multiple paths until one works."""
+        """Read the first available file from a fallback path list.
+
+        Args:
+            paths: Candidate filesystem paths, tried in order.
+
+        Returns:
+            Trimmed file contents from the first readable existing path.
+
+        Raises:
+            FileNotFoundError: If none of the configured paths exist.
+        """
         for path_str in paths:
             path = Path(path_str)
             try:
@@ -52,7 +43,16 @@ class HostSensorReader:
         raise FileNotFoundError(f"None of the paths exist: {paths}")
 
     def read_cpu_temperature(self) -> SensorReading:
-        """Read CPU temperature from thermal zone."""
+        """Read and scale the configured CPU temperature sensor value.
+
+        Returns:
+            A `cpu_temperature` reading with configured unit and tags.
+
+        Raises:
+            FileNotFoundError: If no configured temperature path exists.
+            ValueError: If the sensor file content is not numeric.
+            OSError: If the sensor file cannot be read.
+        """
         try:
             raw_value = float(self._read_file(self._temp_settings.paths))
             return SensorReading(
@@ -70,7 +70,16 @@ class HostSensorReader:
             raise
 
     def read_cpu_frequency(self) -> SensorReading:
-        """Read CPU frequency from cpufreq."""
+        """Read and scale the configured CPU frequency sensor value.
+
+        Returns:
+            A `cpu_frequency` reading with configured unit and tags.
+
+        Raises:
+            FileNotFoundError: If no configured frequency path exists.
+            ValueError: If the sensor file content is not numeric.
+            OSError: If the sensor file cannot be read.
+        """
         try:
             raw_value = float(self._read_file(self._freq_settings.paths))
             return SensorReading(
