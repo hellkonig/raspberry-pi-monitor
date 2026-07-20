@@ -60,9 +60,7 @@ class CollectorSettings(BaseSettings):
         normalized = value.strip().upper()
         if normalized not in SUPPORTED_LOG_LEVELS:
             supported = ", ".join(sorted(SUPPORTED_LOG_LEVELS))
-            raise ValueError(
-                f"unsupported log_level {normalized!r}; expected one of: {supported}"
-            )
+            raise ValueError(f"unsupported log_level {normalized!r}; expected one of: {supported}")
         return normalized
 
 
