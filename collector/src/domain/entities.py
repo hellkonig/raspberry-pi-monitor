@@ -1,6 +1,5 @@
 from dataclasses import dataclass
 from datetime import datetime
-from typing import Optional
 
 
 @dataclass(frozen=True)
@@ -11,7 +10,7 @@ class SensorReading:
     value: float
     unit: str
     timestamp: datetime
-    tags: Optional[dict[str, str]] = None
+    tags: dict[str, str] | None = None
 
     def __post_init__(self) -> None:
         if self.tags is None:

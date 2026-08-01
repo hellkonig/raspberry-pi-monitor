@@ -181,7 +181,7 @@ class Settings(BaseSettings):
             yaml_config = {}
 
         if not isinstance(yaml_config, dict):
-            raise ValueError(f"Expected mapping in config file: {config_path}")
+            raise TypeError(f"Expected mapping in config file: {config_path}")
 
         yaml_config["sensors"] = _merged_sensor_settings(yaml_config.get("sensors"))
         _apply_env_overrides(yaml_config)

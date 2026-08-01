@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import UTC, datetime
 from typing import Any
 
 import pytest
@@ -79,7 +79,7 @@ def make_reading(name: str = "cpu_temperature") -> SensorReading:
         name=name,
         value=42.5,
         unit="celsius",
-        timestamp=datetime(2026, 1, 1, 12, 0, 0),
+        timestamp=datetime(2026, 1, 1, 12, 0, 0, tzinfo=UTC),
         tags={"sensor": "thermal_zone0"},
     )
 
@@ -109,7 +109,7 @@ def test_write_constructs_influxdb_point(monkeypatch: pytest.MonkeyPatch) -> Non
     assert point.measurement_name == "cpu_temperature"
     assert point.fields == {"value": 42.5}
     assert point.tags == {"unit": "celsius", "sensor": "thermal_zone0"}
-    assert point.timestamp == datetime(2026, 1, 1, 12, 0, 0)
+    assert point.timestamp == datetime(2026, 1, 1, 12, 0, 0, tzinfo=UTC)
 
 
 def test_write_batch_constructs_points_for_all_readings(

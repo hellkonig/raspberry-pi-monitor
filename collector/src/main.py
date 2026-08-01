@@ -1,7 +1,7 @@
 import json
 import logging
 import sys
-from http.server import HTTPServer, BaseHTTPRequestHandler
+from http.server import BaseHTTPRequestHandler, HTTPServer
 from threading import Thread
 
 from prometheus_client import Counter, Gauge, generate_latest
@@ -106,9 +106,9 @@ def main() -> None:
 
     except KeyboardInterrupt:
         logger.info("Shutting down...")
-    except Exception as e:
+    except Exception:
         collection_errors.labels(error_type="startup").inc()
-        logger.error(f"Fatal error: {e}", exc_info=True)
+        logger.exception("Fatal error")
         sys.exit(1)
 
 

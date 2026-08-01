@@ -38,7 +38,7 @@ class HostSensorReader:
             try:
                 if path.exists():
                     return path.read_text().strip()
-            except (PermissionError, IOError) as e:
+            except OSError as e:
                 logger.debug(f"Cannot read {path_str}: {e}")
         raise FileNotFoundError(f"None of the paths exist: {paths}")
 
@@ -65,7 +65,7 @@ class HostSensorReader:
         except FileNotFoundError:
             logger.error(f"Temperature sensor not found. Tried: {self._temp_settings.paths}")
             raise
-        except (ValueError, IOError) as e:
+        except (OSError, ValueError) as e:
             logger.error(f"Failed to read temperature: {e}")
             raise
 
@@ -92,6 +92,6 @@ class HostSensorReader:
         except FileNotFoundError:
             logger.error(f"Frequency sensor not found. Tried: {self._freq_settings.paths}")
             raise
-        except (ValueError, IOError) as e:
+        except (OSError, ValueError) as e:
             logger.error(f"Failed to read frequency: {e}")
             raise

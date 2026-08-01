@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import UTC, datetime
 
 import pytest
 
@@ -9,7 +9,9 @@ from src.domain.entities import SensorReading
 
 
 def make_reading(name: str, value: float, unit: str) -> SensorReading:
-    return SensorReading(name=name, value=value, unit=unit, timestamp=datetime(2026, 1, 1))
+    return SensorReading(
+        name=name, value=value, unit=unit, timestamp=datetime(2026, 1, 1, tzinfo=UTC)
+    )
 
 
 class FakeSensorReader:

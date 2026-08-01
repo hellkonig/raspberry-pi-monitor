@@ -5,7 +5,6 @@ from pydantic import ValidationError
 
 from src.config.settings import SensorSettings, Settings
 
-
 ENV_NAMES = [
     "COLLECTOR_INTERVAL",
     "COLLECTOR_LOG_LEVEL",

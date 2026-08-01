@@ -32,8 +32,8 @@ class CollectorService:
         while self._running:
             try:
                 self._collect_once()
-            except Exception as e:
-                logger.error(f"Collection failed: {e}", exc_info=True)
+            except Exception:
+                logger.exception("Collection failed")
 
             time.sleep(self._settings.collector.interval_seconds)
 
