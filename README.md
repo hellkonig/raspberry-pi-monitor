@@ -78,8 +78,12 @@ Open your browser:
 ## Configuration
 
 Use `collector/config.yaml` for non-secret collector defaults such as intervals and
-sensor paths. Use `.env` for deployment-specific values and secrets such as
-`INFLUXDB_TOKEN`. When both are set, environment variables override YAML values.
+sensor paths, units, divisors, and tags. Use `.env` for deployment-specific values and
+secrets such as `INFLUXDB_TOKEN`. When both are set, environment variables override YAML
+values.
+The collector validates configuration before starting collection; invalid intervals,
+ports, log levels, timeouts, divisors, empty sensor paths, or a missing InfluxDB token
+fail startup.
 
 ### Change Collection Interval
 
@@ -103,9 +107,9 @@ Edit `.env`:
 INFLUXDB_RETENTION=30d
 ```
 
-### Sensor Paths
+### Sensor Settings
 
-Sensor fallback paths are configured in `collector/config.yaml`:
+Sensor fallback paths and value conversion are configured in `collector/config.yaml`:
 
 ```yaml
 sensors:
@@ -115,6 +119,8 @@ sensors:
       - "/sys/class/thermal/thermal_zone1/temp"
     unit: "celsius"
     divisor: 1000
+    tags:
+      sensor: "thermal_zone0"
 ```
 
 The current collector reads CPU temperature and CPU frequency. Adding new metrics still

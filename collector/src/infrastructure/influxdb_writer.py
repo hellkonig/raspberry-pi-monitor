@@ -1,4 +1,5 @@
 import logging
+from typing import Self
 
 from influxdb_client import InfluxDBClient, Point
 from influxdb_client.client.write_api import SYNCHRONOUS
@@ -66,7 +67,7 @@ class InfluxDBWriter(MetricsStorage):
         self._client.close()
         logger.info("Closed InfluxDB connection")
 
-    def __enter__(self) -> "InfluxDBWriter":
+    def __enter__(self) -> Self:
         return self
 
     def __exit__(self, exc_type, exc_val, exc_tb) -> None:

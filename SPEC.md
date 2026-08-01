@@ -120,6 +120,8 @@ sensors:
       - "/sys/class/thermal/thermal_zone1/temp"
     unit: "celsius"
     divisor: 1000
+    tags:
+      sensor: "thermal_zone0"
     description: "CPU temperature in Celsius"
   cpu_frequency:
     paths:
@@ -127,6 +129,8 @@ sensors:
       - "/sys/devices/system/cpu/cpu1/cpufreq/scaling_cur_freq"
     unit: "mhz"
     divisor: 1000
+    tags:
+      cpu: "cpu0"
     description: "CPU frequency in MHz"
 
 retention:
@@ -175,13 +179,18 @@ Current collector setting sources:
 | InfluxDB URL | `http://influxdb:8086` | `influxdb.url` | `INFLUXDB_URL` |
 | InfluxDB org | `raspberry-pi` | `influxdb.org` | `INFLUXDB_ORG` |
 | InfluxDB bucket | `raspberry_pi` | `influxdb.bucket` | `INFLUXDB_BUCKET` |
-| InfluxDB token | `None` | `influxdb.token` | `INFLUXDB_TOKEN` |
+| InfluxDB token | Required at startup | `influxdb.token` | `INFLUXDB_TOKEN` |
 | InfluxDB timeout | `10` | `influxdb.timeout_seconds` | `INFLUXDB_TIMEOUT` |
 | Retention days | `30` | `retention.days` | None in the collector settings |
-| Sensor paths | Empty | `sensors.<name>.paths` | None in the collector settings |
+| Sensor config | CPU defaults | `sensors.<name>` | None in the collector settings |
 
 Environment overrides apply to collector and InfluxDB settings only. Sensor paths and
 retention days are currently configured through YAML.
+
+Startup validation rejects non-positive intervals, timeouts, retention days, and sensor
+divisors; metrics ports outside `1..65535`; unsupported log levels; empty sensor paths;
+and a missing or empty InfluxDB token. The host sensor reader uses each sensor's
+configured `unit`, `divisor`, and `tags` when producing readings.
 
 ## Stored Measurements
 

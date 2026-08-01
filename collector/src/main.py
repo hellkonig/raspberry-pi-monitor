@@ -1,14 +1,16 @@
+import json
 import logging
 import sys
-import json
-from http.server import HTTPServer, BaseHTTPRequestHandler
-from prometheus_client import Counter, Gauge, generate_latest
+from http.server import BaseHTTPRequestHandler, HTTPServer
 from threading import Thread
 
-from src.config.settings import get_settings
-from src.infrastructure.sensor_reader import HostSensorReader
-from src.infrastructure.influxdb_writer import InfluxDBWriter
+from prometheus_client import Counter, Gauge, generate_latest
+from pydantic import ValidationError
+
 from src.application.collector_service import CollectorService
+from src.config.settings import get_settings
+from src.infrastructure.influxdb_writer import InfluxDBWriter
+from src.infrastructure.sensor_reader import HostSensorReader
 
 # Structured logging setup
 logging.basicConfig(level=logging.INFO, format="%(message)s", stream=sys.stdout)
@@ -55,16 +57,14 @@ def main() -> None:
     """Main entry point."""
     logger.info("Starting Raspberry Pi Collector...")
 
-    # Load settings
-    settings = get_settings()
+    try:
+        settings = get_settings()
+    except (ValidationError, ValueError) as e:
+        logger.error(f"Invalid collector configuration: {e}")
+        sys.exit(1)
 
     # Configure logging level
     logging.getLogger().setLevel(settings.collector.log_level)
-
-    # Validate InfluxDB token
-    if not settings.influxdb.token:
-        logger.error("INFLUXDB_TOKEN not set. Set it via environment variable.")
-        sys.exit(1)
 
     # Start HTTP server for health checks
     http_thread = Thread(
@@ -73,9 +73,10 @@ def main() -> None:
     http_thread.start()
 
     # Initialize components
-    temp_paths = settings.get_sensor_paths("cpu_temp")
-    freq_paths = settings.get_sensor_paths("cpu_frequency")
-    sensor_reader = HostSensorReader(temp_paths=temp_paths, freq_paths=freq_paths)
+    sensor_reader = HostSensorReader(
+        temp_settings=settings.get_sensor("cpu_temp"),
+        freq_settings=settings.get_sensor("cpu_frequency"),
+    )
 
     try:
         with InfluxDBWriter(
@@ -105,9 +106,9 @@ def main() -> None:
 
     except KeyboardInterrupt:
         logger.info("Shutting down...")
-    except Exception as e:
+    except Exception:
         collection_errors.labels(error_type="startup").inc()
-        logger.error(f"Fatal error: {e}", exc_info=True)
+        logger.exception("Fatal error")
         sys.exit(1)
 
 

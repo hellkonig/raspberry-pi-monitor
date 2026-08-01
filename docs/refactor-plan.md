@@ -168,6 +168,19 @@ Exit criteria:
 - Invalid config fails before background threads start.
 - Sensor behavior is driven by validated config.
 
+Implementation status:
+- `Settings.sensors` now uses typed `SensorSettings` values instead of raw nested
+  dictionaries.
+- Collector, InfluxDB, retention, and sensor settings are validated at startup,
+  including intervals, timeouts, divisors, metrics port range, supported log levels,
+  sensor paths, and the required InfluxDB token.
+- The host sensor reader now receives validated sensor settings and uses configured
+  units, divisors, and tags when producing readings.
+- Unit tests cover successful settings loading, environment overrides, rejected invalid
+  values, required token behavior, and config-driven sensor conversion.
+- `README.md` and `SPEC.md` document the typed configuration contract and startup
+  validation behavior.
+
 ## Milestone 3: Strengthen Application Boundaries
 Make collection generic and explicit.
 

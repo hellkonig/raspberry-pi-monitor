@@ -1,67 +1,97 @@
 import logging
-from datetime import datetime
+from datetime import UTC, datetime
 from pathlib import Path
-from typing import List, Optional
 
+from src.config.settings import SensorSettings
 from src.domain.entities import SensorReading
 
 logger = logging.getLogger(__name__)
 
 
 class HostSensorReader:
-    """Reads CPU metrics from /sys filesystem (host mounted)."""
+    """Reads configured CPU metrics from the host `/sys` filesystem."""
 
-    def __init__(
-        self, temp_paths: Optional[List[str]] = None, freq_paths: Optional[List[str]] = None
-    ):
-        self._temp_paths = temp_paths or ["/sys/class/thermal/thermal_zone0/temp"]
-        self._freq_paths = freq_paths or ["/sys/devices/system/cpu/cpu0/cpufreq/scaling_cur_freq"]
+    def __init__(self, temp_settings: SensorSettings, freq_settings: SensorSettings):
+        """Initialize the file-backed CPU sensor reader.
 
-    def _read_file(self, paths: List[str]) -> str:
-        """Try multiple paths until one works."""
+        Args:
+            temp_settings: Validated configuration for the CPU temperature sensor.
+            freq_settings: Validated configuration for the CPU frequency sensor.
+        """
+        self._temp_settings = temp_settings
+        self._freq_settings = freq_settings
+
+    def _read_file(self, paths: list[str]) -> str:
+        """Read the first available file from a fallback path list.
+
+        Args:
+            paths: Candidate filesystem paths, tried in order.
+
+        Returns:
+            Trimmed file contents from the first readable existing path.
+
+        Raises:
+            FileNotFoundError: If none of the configured paths exist.
+        """
         for path_str in paths:
             path = Path(path_str)
             try:
                 if path.exists():
                     return path.read_text().strip()
-            except (PermissionError, IOError) as e:
+            except OSError as e:
                 logger.debug(f"Cannot read {path_str}: {e}")
         raise FileNotFoundError(f"None of the paths exist: {paths}")
 
     def read_cpu_temperature(self) -> SensorReading:
-        """Read CPU temperature from thermal zone."""
+        """Read and scale the configured CPU temperature sensor value.
+
+        Returns:
+            A `cpu_temperature` reading with configured unit and tags.
+
+        Raises:
+            FileNotFoundError: If no configured temperature path exists.
+            ValueError: If the sensor file content is not numeric.
+            OSError: If the sensor file cannot be read.
+        """
         try:
-            raw_value = int(self._read_file(self._temp_paths))
-            value = raw_value / 1000  # Convert m°C to °C
+            raw_value = float(self._read_file(self._temp_settings.paths))
             return SensorReading(
                 name="cpu_temperature",
-                value=value,
-                unit="celsius",
-                timestamp=datetime.utcnow(),
-                tags={"sensor": "thermal_zone0"},
+                value=raw_value / self._temp_settings.divisor,
+                unit=self._temp_settings.unit,
+                timestamp=datetime.now(UTC),
+                tags=dict(self._temp_settings.tags),
             )
         except FileNotFoundError:
-            logger.error(f"Temperature sensor not found. Tried: {self._temp_paths}")
+            logger.error(f"Temperature sensor not found. Tried: {self._temp_settings.paths}")
             raise
-        except (ValueError, IOError) as e:
+        except (OSError, ValueError) as e:
             logger.error(f"Failed to read temperature: {e}")
             raise
 
     def read_cpu_frequency(self) -> SensorReading:
-        """Read CPU frequency from cpufreq."""
+        """Read and scale the configured CPU frequency sensor value.
+
+        Returns:
+            A `cpu_frequency` reading with configured unit and tags.
+
+        Raises:
+            FileNotFoundError: If no configured frequency path exists.
+            ValueError: If the sensor file content is not numeric.
+            OSError: If the sensor file cannot be read.
+        """
         try:
-            raw_value = int(self._read_file(self._freq_paths))
-            value = raw_value / 1000  # Convert kHz to MHz
+            raw_value = float(self._read_file(self._freq_settings.paths))
             return SensorReading(
                 name="cpu_frequency",
-                value=value,
-                unit="mhz",
-                timestamp=datetime.utcnow(),
-                tags={"cpu": "cpu0"},
+                value=raw_value / self._freq_settings.divisor,
+                unit=self._freq_settings.unit,
+                timestamp=datetime.now(UTC),
+                tags=dict(self._freq_settings.tags),
             )
         except FileNotFoundError:
-            logger.error(f"Frequency sensor not found. Tried: {self._freq_paths}")
+            logger.error(f"Frequency sensor not found. Tried: {self._freq_settings.paths}")
             raise
-        except (ValueError, IOError) as e:
+        except (OSError, ValueError) as e:
             logger.error(f"Failed to read frequency: {e}")
             raise
