@@ -14,6 +14,7 @@ def write_sensor(path: Path, value: str) -> str:
 
 def make_temp_settings(paths: list[str]) -> SensorSettings:
     return SensorSettings(
+        measurement="cpu_temperature",
         paths=paths,
         unit="celsius",
         divisor=1000,
@@ -23,6 +24,7 @@ def make_temp_settings(paths: list[str]) -> SensorSettings:
 
 def make_freq_settings(paths: list[str]) -> SensorSettings:
     return SensorSettings(
+        measurement="cpu_frequency",
         paths=paths,
         unit="mhz",
         divisor=1000,
@@ -97,10 +99,11 @@ def test_frequency_uses_current_name_unit_divisor_and_tags(tmp_path: Path) -> No
     assert reading.tags == {"cpu": "cpu0"}
 
 
-def test_temperature_uses_configured_unit_divisor_and_tags(tmp_path: Path) -> None:
+def test_temperature_uses_configured_measurement_unit_divisor_and_tags(tmp_path: Path) -> None:
     temp_path = write_sensor(tmp_path / "thermal_zone0" / "temp", "42000\n")
     reader = HostSensorReader(
         temp_settings=SensorSettings(
+            measurement="board_temperature",
             paths=[temp_path],
             unit="fahrenheit_source",
             divisor=100,
@@ -111,7 +114,7 @@ def test_temperature_uses_configured_unit_divisor_and_tags(tmp_path: Path) -> No
 
     reading = reader.read_cpu_temperature()
 
-    assert reading.name == "cpu_temperature"
+    assert reading.name == "board_temperature"
     assert reading.value == 420.0
     assert reading.unit == "fahrenheit_source"
     assert reading.tags == {"sensor": "custom-zone", "board": "pi"}

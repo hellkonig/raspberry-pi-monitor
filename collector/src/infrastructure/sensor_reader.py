@@ -46,7 +46,7 @@ class HostSensorReader:
         """Read and scale the configured CPU temperature sensor value.
 
         Returns:
-            A `cpu_temperature` reading with configured unit and tags.
+            A reading with the configured temperature measurement, unit, and tags.
 
         Raises:
             FileNotFoundError: If no configured temperature path exists.
@@ -56,7 +56,7 @@ class HostSensorReader:
         try:
             raw_value = float(self._read_file(self._temp_settings.paths))
             return SensorReading(
-                name="cpu_temperature",
+                name=self._temp_settings.measurement,
                 value=raw_value / self._temp_settings.divisor,
                 unit=self._temp_settings.unit,
                 timestamp=datetime.now(UTC),
@@ -73,7 +73,7 @@ class HostSensorReader:
         """Read and scale the configured CPU frequency sensor value.
 
         Returns:
-            A `cpu_frequency` reading with configured unit and tags.
+            A reading with the configured frequency measurement, unit, and tags.
 
         Raises:
             FileNotFoundError: If no configured frequency path exists.
@@ -83,7 +83,7 @@ class HostSensorReader:
         try:
             raw_value = float(self._read_file(self._freq_settings.paths))
             return SensorReading(
-                name="cpu_frequency",
+                name=self._freq_settings.measurement,
                 value=raw_value / self._freq_settings.divisor,
                 unit=self._freq_settings.unit,
                 timestamp=datetime.now(UTC),

@@ -200,6 +200,93 @@ Exit criteria:
 - Adding a file-backed metric does not require application-layer changes.
 - One collection cycle has explicit success, degraded, or failed semantics.
 
+### Milestone 3 Delivery Plan
+Deliver this milestone through two sequential pull requests. Keep tests and documentation
+in the same pull request as the behavior they cover. The second pull request should be
+based on the first and merged only after the sensor contract is established.
+
+#### Pull Request 1: Prepare The Generic Sensor Contract
+Suggested branch: `refactor/prepare-generic-sensor-contract`
+
+Scope:
+- Rename `domain/interfaces.py` to `domain/ports.py` and update imports without changing
+  runtime behavior.
+- Add an explicit measurement name to `SensorSettings` so configuration keys do not
+  implicitly define persisted InfluxDB measurement names.
+- Configure `cpu_temp` to continue producing `cpu_temperature`, and keep
+  `cpu_frequency` unchanged.
+- Make the existing host sensor reader use the configured measurement name while it
+  continues to expose the current CPU-specific methods.
+- Update configuration and sensor reader tests for the new field.
+- Update `README.md` and `SPEC.md` if the documented configuration contract changes.
+
+Compatibility requirements:
+- Do not change existing measurement names, fields, units, or tags.
+- Do not change collection order, write behavior, failure behavior, or health semantics.
+- Existing YAML sensor keys must remain valid.
+
+Suggested commits:
+```text
+refactor(domain): rename interfaces module to ports
+refactor(config): make sensor measurement identity explicit
+```
+
+Review focus:
+- Confirm the port rename preserves the layered boundaries.
+- Confirm sensor identity is explicit without changing the existing InfluxDB schema or
+  Grafana queries.
+
+Implementation status:
+- `domain/interfaces.py` has been renamed to `domain/ports.py` with runtime imports
+  updated.
+- `SensorSettings.measurement` now separates the configuration key from the persisted
+  InfluxDB measurement name.
+- Existing CPU measurements, collection behavior, and YAML keys remain unchanged.
+- Settings, sensor reader, and documentation coverage describe the compatibility
+  behavior for omitted custom measurement names.
+
+#### Pull Request 2: Implement Generic Collection Cycles
+Suggested branch: `refactor/generic-collection-cycles`
+
+Scope:
+- Add domain errors and result types for sensor reads, storage writes, and collection
+  outcomes.
+- Replace CPU-specific application calls with `SensorSource.read_all()`.
+- Make the host sensor source iterate over the validated sensor configuration rather
+  than requiring one method per configured file-backed sensor.
+- Submit available readings through one `MetricsStorage.write_batch()` call per cycle.
+- Represent each cycle as `success`, `degraded`, or `failed`.
+- Preserve the existing Prometheus gauge behavior while adapting metric tracking to
+  batch writes. Moving HTTP and Prometheus code out of `main.py` remains Milestone 4.
+- Add unit tests for successful, degraded, sensor-failed, and storage-failed cycles.
+- Update `README.md`, `SPEC.md`, and this milestone's implementation status.
+
+Collection outcome policy:
+- All configured sensors read successfully and the batch write succeeds: `success`.
+- At least one sensor fails, but available readings are written successfully:
+  `degraded`.
+- All sensors fail, or the batch storage write fails: `failed`.
+- A cycle with no readings must not issue an empty storage write.
+- Per-sensor failures must retain enough context for structured logging and later health
+  and telemetry work.
+
+Suggested pull request title:
+```text
+refactor(collector): collect generic sensor batches
+```
+
+Review focus:
+- Confirm adding another file-backed metric does not require application-layer changes.
+- Confirm partial sensor failures preserve valid readings and produce a degraded result.
+- Confirm storage failures cannot be reported as successful collection cycles.
+- Confirm timestamps remain timezone-aware UTC values and the persisted metric schema is
+  unchanged.
+
+Out of scope for these pull requests:
+- Extracting the HTTP server or Prometheus metrics from `main.py`.
+- Adding `/live` or `/ready` endpoints.
+- Adding retries, buffering, new services, or additional host metrics.
+
 ## Milestone 4: Separate HTTP And Telemetry
 Keep `main.py` focused on dependency wiring and startup.
 

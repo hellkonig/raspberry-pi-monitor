@@ -44,7 +44,7 @@ raspberry_pi_monitor/
 │   │   │   └── settings.py
 │   │   ├── domain/
 │   │   │   ├── entities.py
-│   │   │   └── interfaces.py
+│   │   │   └── ports.py
 │   │   ├── infrastructure/
 │   │   │   ├── influxdb_writer.py
 │   │   │   └── sensor_reader.py
@@ -115,6 +115,7 @@ influxdb:
 
 sensors:
   cpu_temp:
+    measurement: "cpu_temperature"
     paths:
       - "/sys/class/thermal/thermal_zone0/temp"
       - "/sys/class/thermal/thermal_zone1/temp"
@@ -124,6 +125,7 @@ sensors:
       sensor: "thermal_zone0"
     description: "CPU temperature in Celsius"
   cpu_frequency:
+    measurement: "cpu_frequency"
     paths:
       - "/sys/devices/system/cpu/cpu0/cpufreq/scaling_cur_freq"
       - "/sys/devices/system/cpu/cpu1/cpufreq/scaling_cur_freq"
@@ -188,9 +190,16 @@ Environment overrides apply to collector and InfluxDB settings only. Sensor path
 retention days are currently configured through YAML.
 
 Startup validation rejects non-positive intervals, timeouts, retention days, and sensor
-divisors; metrics ports outside `1..65535`; unsupported log levels; empty sensor paths;
-and a missing or empty InfluxDB token. The host sensor reader uses each sensor's
-configured `unit`, `divisor`, and `tags` when producing readings.
+divisors; metrics ports outside `1..65535`; unsupported log levels; empty sensor paths or
+measurement names; and a missing or empty InfluxDB token. The host sensor reader uses
+each sensor's configured `measurement`, `unit`, `divisor`, and `tags` when producing
+readings.
+
+The sensor mapping key identifies the configuration entry, while `measurement` controls
+the persisted InfluxDB measurement name. The defaults explicitly preserve
+`cpu_temp -> cpu_temperature` and `cpu_frequency -> cpu_frequency`. For compatibility,
+a custom sensor mapping that omits `measurement` uses its mapping key as the measurement
+name.
 
 ## Stored Measurements
 

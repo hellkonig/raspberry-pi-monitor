@@ -40,6 +40,8 @@ def test_from_yaml_missing_file_returns_defaults(
         "/sys/class/thermal/thermal_zone0/temp",
         "/sys/class/thermal/thermal_zone1/temp",
     ]
+    assert settings.get_sensor("cpu_temp").measurement == "cpu_temperature"
+    assert settings.get_sensor("cpu_frequency").measurement == "cpu_frequency"
     assert settings.get_sensor("cpu_temp").tags == {"sensor": "thermal_zone0"}
 
 
@@ -61,6 +63,7 @@ retention:
   days: 14
 sensors:
   cpu_temp:
+    measurement: board_temperature
     paths:
       - /tmp/temp0
       - /tmp/temp1
@@ -83,6 +86,7 @@ sensors:
     assert settings.influxdb.timeout_seconds == 3
     assert settings.retention.days == 14
     assert isinstance(settings.get_sensor("cpu_temp"), SensorSettings)
+    assert settings.get_sensor("cpu_temp").measurement == "board_temperature"
     assert settings.get_sensor_paths("cpu_temp") == ["/tmp/temp0", "/tmp/temp1"]
     assert settings.get_sensor("cpu_temp").unit == "celsius"
     assert settings.get_sensor("cpu_temp").divisor == 1000
@@ -104,7 +108,27 @@ influxdb:
     settings = Settings.from_yaml(config_path)
 
     assert settings.get_sensor_paths("cpu_temp") == ["/tmp/temp0"]
+    assert settings.get_sensor("cpu_temp").measurement == "cpu_temperature"
     assert settings.get_sensor("cpu_temp").tags == {"sensor": "thermal_zone0"}
+
+
+def test_from_yaml_defaults_custom_sensor_measurement_to_sensor_key(tmp_path: Path) -> None:
+    config_path = tmp_path / "config.yaml"
+    config_path.write_text(
+        """
+sensors:
+  board_temp:
+    paths: /tmp/board-temp
+    unit: celsius
+influxdb:
+  token: yaml-token
+""",
+        encoding="utf-8",
+    )
+
+    settings = Settings.from_yaml(config_path)
+
+    assert settings.get_sensor("board_temp").measurement == "board_temp"
 
 
 def test_environment_overrides_yaml_values(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -182,6 +206,10 @@ def test_get_sensor_paths_returns_empty_list_for_missing_sensor(
         (
             "influxdb:\n  token: token\nsensors:\n  cpu_temp:\n    divisor: 0\n",
             "greater than 0",
+        ),
+        (
+            "influxdb:\n  token: token\nsensors:\n  cpu_temp:\n    measurement: '   '\n",
+            "sensor measurement must not be empty",
         ),
         ("influxdb:\n  token: '   '\n", "influxdb token must not be empty"),
     ],
