@@ -3,7 +3,7 @@ import signal
 import time
 
 from src.config.settings import Settings
-from src.domain.interfaces import MetricsStorage, SensorReader
+from src.domain.ports import MetricsStorage, SensorReader
 
 logger = logging.getLogger(__name__)
 

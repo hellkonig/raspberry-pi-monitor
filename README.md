@@ -114,6 +114,7 @@ Sensor fallback paths and value conversion are configured in `collector/config.y
 ```yaml
 sensors:
   cpu_temp:
+    measurement: "cpu_temperature"
     paths:
       - "/sys/class/thermal/thermal_zone0/temp"
       - "/sys/class/thermal/thermal_zone1/temp"
@@ -122,6 +123,9 @@ sensors:
     tags:
       sensor: "thermal_zone0"
 ```
+
+`measurement` controls the InfluxDB series name. Keep the default unless you also update
+the corresponding Grafana queries.
 
 The current collector reads CPU temperature and CPU frequency. Adding new metrics still
 requires code changes in the sensor reader and collector service.
@@ -193,7 +197,7 @@ raspberry-pi-monitor/
 │   ├── src/
 │   │   ├── main.py         # Entry point
 │   │   ├── config/         # Configuration
-│   │   ├── domain/         # Domain models & interfaces
+│   │   ├── domain/         # Domain models and ports
 │   │   ├── infrastructure/ # External integrations
 │   │   └── application/   # Business logic
 │   ├── config.yaml         # Default config

@@ -5,7 +5,7 @@ from influxdb_client import InfluxDBClient, Point
 from influxdb_client.client.write_api import SYNCHRONOUS
 
 from src.domain.entities import SensorReading
-from src.domain.interfaces import MetricsStorage
+from src.domain.ports import MetricsStorage
 
 logger = logging.getLogger(__name__)
 

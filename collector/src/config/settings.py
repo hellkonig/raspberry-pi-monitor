@@ -101,6 +101,7 @@ class SensorSettings(BaseModel):
     """Configuration for one file-backed host sensor.
 
     Attributes:
+        measurement: InfluxDB measurement name produced by the sensor.
         paths: Candidate files to read, tried in order until one exists.
         unit: Unit stored with the reading, for example `celsius` or `mhz`.
         divisor: Number used to scale the raw file value into the stored unit.
@@ -108,6 +109,7 @@ class SensorSettings(BaseModel):
         tags: InfluxDB tags attached to readings from this sensor.
     """
 
+    measurement: str = Field(min_length=1)
     paths: list[str] = Field(min_length=1)
     unit: str = Field(default="raw", min_length=1)
     divisor: float = Field(default=1.0, gt=0)
@@ -130,6 +132,15 @@ class SensorSettings(BaseModel):
         if any(not path for path in cleaned):
             raise ValueError("sensor paths must not be empty")
         return cleaned
+
+    @field_validator("measurement")
+    @classmethod
+    def validate_measurement(cls, measurement: str) -> str:
+        """Trim and reject an empty InfluxDB measurement name."""
+        stripped = measurement.strip()
+        if not stripped:
+            raise ValueError("sensor measurement must not be empty")
+        return stripped
 
 
 class RetentionSettings(BaseSettings):
@@ -215,6 +226,7 @@ def _default_sensor_settings() -> dict[str, SensorSettings]:
     """
     return {
         CPU_TEMPERATURE_SENSOR: SensorSettings(
+            measurement="cpu_temperature",
             paths=list(DEFAULT_TEMPERATURE_PATHS),
             unit="celsius",
             divisor=1000,
@@ -222,6 +234,7 @@ def _default_sensor_settings() -> dict[str, SensorSettings]:
             tags={"sensor": "thermal_zone0"},
         ),
         CPU_FREQUENCY_SENSOR: SensorSettings(
+            measurement="cpu_frequency",
             paths=list(DEFAULT_FREQUENCY_PATHS),
             unit="mhz",
             divisor=1000,
@@ -235,8 +248,9 @@ def _merged_sensor_settings(configured_sensors: object) -> object:
     """Merge YAML sensor overrides with the built-in CPU sensor defaults.
 
     Known sensors, such as `cpu_temp`, inherit omitted fields from the default sensor
-    definition. Unknown sensors are preserved as provided so Pydantic can validate them
-    consistently with the rest of the settings model.
+    definition. Unknown sensor mappings use their configuration key as the measurement
+    name when it is omitted, preserving the previously accepted YAML form before
+    Pydantic validates the complete settings model.
 
     Args:
         configured_sensors: Raw value from the YAML `sensors` key.
@@ -257,6 +271,10 @@ def _merged_sensor_settings(configured_sensors: object) -> object:
         if isinstance(sensor_config, dict) and isinstance(default_settings, SensorSettings):
             merged_config = default_settings.model_dump()
             merged_config.update(sensor_config)
+            merged_sensors[sensor_name] = merged_config
+        elif isinstance(sensor_config, dict):
+            merged_config = dict(sensor_config)
+            merged_config.setdefault("measurement", sensor_name)
             merged_sensors[sensor_name] = merged_config
         else:
             merged_sensors[sensor_name] = sensor_config
