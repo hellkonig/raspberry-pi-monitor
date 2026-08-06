@@ -124,10 +124,12 @@ sensors:
       sensor: "thermal_zone0"
 ```
 
-The `measurement` value is the persisted InfluxDB measurement name. It is separate from
-the YAML sensor key so configuration can remain stable without accidentally renaming
-stored data or breaking Grafana queries. Existing custom sensor mappings that omit this
-field continue to use their sensor key as the measurement name.
+The YAML key `cpu_temp` identifies this configuration entry, but existing data and
+Grafana queries use the InfluxDB measurement `cpu_temperature`. Keeping that measurement
+name explicit lets the upcoming generic sensor reader iterate over configuration without
+hardcoded CPU-specific name mappings or changes to persisted data. Existing custom
+sensor mappings that omit `measurement` continue to use their sensor key as the
+measurement name.
 
 The current collector reads CPU temperature and CPU frequency. Adding new metrics still
 requires code changes in the sensor reader and collector service.

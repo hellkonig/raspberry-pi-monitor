@@ -196,10 +196,13 @@ each sensor's configured `measurement`, `unit`, `divisor`, and `tags` when produ
 readings.
 
 The sensor mapping key identifies the configuration entry, while `measurement` controls
-the persisted InfluxDB measurement name. The defaults explicitly preserve
-`cpu_temp -> cpu_temperature` and `cpu_frequency -> cpu_frequency`. For compatibility,
-a custom sensor mapping that omits `measurement` uses its mapping key as the measurement
-name.
+the persisted InfluxDB measurement name. These identifiers already differ for CPU
+temperature: the configuration key is `cpu_temp`, while existing data and Grafana
+queries use `cpu_temperature`. Making that mapping explicit allows the upcoming generic
+sensor reader to iterate over configuration without retaining a CPU-specific name map or
+changing the persisted schema. The defaults preserve `cpu_temp -> cpu_temperature` and
+`cpu_frequency -> cpu_frequency`. For compatibility, a custom sensor mapping that omits
+`measurement` uses its mapping key as the measurement name.
 
 ## Stored Measurements
 

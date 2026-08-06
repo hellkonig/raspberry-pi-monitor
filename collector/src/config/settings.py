@@ -135,9 +135,9 @@ class SensorSettings(BaseModel):
 
     @field_validator("measurement")
     @classmethod
-    def validate_measurement(cls, value: str) -> str:
+    def validate_measurement(cls, measurement: str) -> str:
         """Trim and reject an empty InfluxDB measurement name."""
-        stripped = value.strip()
+        stripped = measurement.strip()
         if not stripped:
             raise ValueError("sensor measurement must not be empty")
         return stripped

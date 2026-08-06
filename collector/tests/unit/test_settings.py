@@ -92,7 +92,9 @@ sensors:
     assert settings.get_sensor("cpu_temp").divisor == 1000
 
 
-def test_from_yaml_converts_single_sensor_path_to_list(tmp_path: Path) -> None:
+def test_from_yaml_converts_single_path_and_inherits_known_sensor_defaults(
+    tmp_path: Path,
+) -> None:
     config_path = tmp_path / "config.yaml"
     config_path.write_text(
         """
