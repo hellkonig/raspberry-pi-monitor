@@ -4,6 +4,7 @@ from typing import Any
 import pytest
 
 from src.domain.entities import SensorReading
+from src.domain.errors import StorageWriteError
 from src.infrastructure import influxdb_writer
 from src.infrastructure.influxdb_writer import InfluxDBWriter
 
@@ -84,7 +85,7 @@ def make_reading(name: str = "cpu_temperature") -> SensorReading:
     )
 
 
-def test_write_constructs_influxdb_point(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_write_batch_constructs_influxdb_point(monkeypatch: pytest.MonkeyPatch) -> None:
     write_api = FakeWriteApi()
     clients = install_fake_client(monkeypatch, write_api)
     writer = InfluxDBWriter(
@@ -95,7 +96,7 @@ def test_write_constructs_influxdb_point(monkeypatch: pytest.MonkeyPatch) -> Non
         timeout_seconds=3,
     )
 
-    writer.write(make_reading())
+    writer.write_batch([make_reading()])
 
     assert clients[0].kwargs == {
         "url": "http://influxdb:8086",
@@ -105,7 +106,7 @@ def test_write_constructs_influxdb_point(monkeypatch: pytest.MonkeyPatch) -> Non
     }
     assert write_api.calls[0]["bucket"] == "test-bucket"
     assert write_api.calls[0]["org"] == "test-org"
-    point = write_api.calls[0]["record"]
+    point = write_api.calls[0]["record"][0]
     assert point.measurement_name == "cpu_temperature"
     assert point.fields == {"value": 42.5}
     assert point.tags == {"unit": "celsius", "sensor": "thermal_zone0"}
@@ -133,7 +134,7 @@ def test_write_batch_constructs_points_for_all_readings(
     ]
 
 
-def test_write_logs_and_reraises_failures(
+def test_write_batch_logs_and_wraps_failures(
     monkeypatch: pytest.MonkeyPatch,
     caplog: pytest.LogCaptureFixture,
 ) -> None:
@@ -146,7 +147,7 @@ def test_write_logs_and_reraises_failures(
         bucket="test-bucket",
     )
 
-    with pytest.raises(RuntimeError, match="network down"):
-        writer.write(make_reading())
+    with pytest.raises(StorageWriteError, match="network down"):
+        writer.write_batch([make_reading()])
 
-    assert "Failed to write cpu_temperature to InfluxDB" in caplog.text
+    assert "Failed to write batch to InfluxDB" in caplog.text

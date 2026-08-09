@@ -9,6 +9,7 @@ from pydantic import ValidationError
 
 from src.application.collector_service import CollectorService
 from src.config.settings import get_settings
+from src.domain.entities import SensorReading
 from src.infrastructure.influxdb_writer import InfluxDBWriter
 from src.infrastructure.sensor_reader import HostSensorReader
 
@@ -73,10 +74,7 @@ def main() -> None:
     http_thread.start()
 
     # Initialize components
-    sensor_reader = HostSensorReader(
-        temp_settings=settings.get_sensor("cpu_temp"),
-        freq_settings=settings.get_sensor("cpu_frequency"),
-    )
+    sensor_source = HostSensorReader(settings.sensors)
 
     try:
         with InfluxDBWriter(
@@ -87,20 +85,21 @@ def main() -> None:
             timeout_seconds=settings.influxdb.timeout_seconds,
         ) as storage:
             # Update metrics after each collection
-            original_write = storage.write
+            original_write_batch = storage.write_batch
 
-            def tracked_write(reading):
-                original_write(reading)
-                if reading.name == "cpu_temperature":
-                    cpu_temperature.set(reading.value)
-                elif reading.name == "cpu_frequency":
-                    cpu_frequency.set(reading.value)
+            def tracked_write_batch(readings: list[SensorReading]) -> None:
+                original_write_batch(readings)
+                for reading in readings:
+                    if reading.name == "cpu_temperature":
+                        cpu_temperature.set(reading.value)
+                    elif reading.name == "cpu_frequency":
+                        cpu_frequency.set(reading.value)
 
-            storage.write = tracked_write
+            storage.write_batch = tracked_write_batch
 
             # Create and run collector
             collector = CollectorService(
-                sensor_reader=sensor_reader, storage=storage, settings=settings
+                sensor_source=sensor_source, storage=storage, settings=settings
             )
             collector.start()
 

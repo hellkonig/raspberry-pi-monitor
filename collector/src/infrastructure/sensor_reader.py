@@ -3,23 +3,22 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from src.config.settings import SensorSettings
-from src.domain.entities import SensorReading
+from src.domain.entities import SensorReadFailure, SensorReading, SensorReadResult
+from src.domain.errors import SensorReadError
 
 logger = logging.getLogger(__name__)
 
 
 class HostSensorReader:
-    """Reads configured CPU metrics from the host `/sys` filesystem."""
+    """Reads configured file-backed metrics from the host filesystem."""
 
-    def __init__(self, temp_settings: SensorSettings, freq_settings: SensorSettings):
-        """Initialize the file-backed CPU sensor reader.
+    def __init__(self, sensors: dict[str, SensorSettings]):
+        """Initialize the file-backed host sensor reader.
 
         Args:
-            temp_settings: Validated configuration for the CPU temperature sensor.
-            freq_settings: Validated configuration for the CPU frequency sensor.
+            sensors: Validated settings keyed by configured sensor name.
         """
-        self._temp_settings = temp_settings
-        self._freq_settings = freq_settings
+        self._sensors = sensors
 
     def _read_file(self, paths: list[str]) -> str:
         """Read the first available file from a fallback path list.
@@ -42,56 +41,51 @@ class HostSensorReader:
                 logger.debug(f"Cannot read {path_str}: {e}")
         raise FileNotFoundError(f"None of the paths exist: {paths}")
 
-    def read_cpu_temperature(self) -> SensorReading:
-        """Read and scale the configured CPU temperature sensor value.
+    def _read_sensor(self, sensor_name: str, settings: SensorSettings) -> SensorReading:
+        """Read and scale one configured file-backed sensor.
+
+        Args:
+            sensor_name: Configuration key identifying the sensor.
+            settings: Validated settings for the sensor.
 
         Returns:
-            A reading with the configured temperature measurement, unit, and tags.
+            A reading with the configured measurement, unit, and tags.
 
         Raises:
-            FileNotFoundError: If no configured temperature path exists.
-            ValueError: If the sensor file content is not numeric.
-            OSError: If the sensor file cannot be read.
+            SensorReadError: If no path can be read or its content is not numeric.
         """
         try:
-            raw_value = float(self._read_file(self._temp_settings.paths))
+            raw_value = float(self._read_file(settings.paths))
             return SensorReading(
-                name=self._temp_settings.measurement,
-                value=raw_value / self._temp_settings.divisor,
-                unit=self._temp_settings.unit,
+                name=settings.measurement,
+                value=raw_value / settings.divisor,
+                unit=settings.unit,
                 timestamp=datetime.now(UTC),
-                tags=dict(self._temp_settings.tags),
+                tags=dict(settings.tags),
             )
-        except FileNotFoundError:
-            logger.error(f"Temperature sensor not found. Tried: {self._temp_settings.paths}")
-            raise
-        except (OSError, ValueError) as e:
-            logger.error(f"Failed to read temperature: {e}")
-            raise
+        except (OSError, ValueError) as error:
+            raise SensorReadError(sensor_name, error) from error
 
-    def read_cpu_frequency(self) -> SensorReading:
-        """Read and scale the configured CPU frequency sensor value.
+    def read_all(self) -> SensorReadResult:
+        """Read every configured sensor while preserving successful readings."""
+        readings: list[SensorReading] = []
+        failures: list[SensorReadFailure] = []
 
-        Returns:
-            A reading with the configured frequency measurement, unit, and tags.
+        for sensor_name, settings in self._sensors.items():
+            try:
+                readings.append(self._read_sensor(sensor_name, settings))
+            except SensorReadError as error:
+                failure = SensorReadFailure(
+                    sensor_name=error.sensor_name,
+                    error_type=error.error_type,
+                    message=str(error),
+                )
+                failures.append(failure)
+                logger.error(
+                    "Sensor read failed: sensor=%s error_type=%s error=%s",
+                    failure.sensor_name,
+                    failure.error_type,
+                    failure.message,
+                )
 
-        Raises:
-            FileNotFoundError: If no configured frequency path exists.
-            ValueError: If the sensor file content is not numeric.
-            OSError: If the sensor file cannot be read.
-        """
-        try:
-            raw_value = float(self._read_file(self._freq_settings.paths))
-            return SensorReading(
-                name=self._freq_settings.measurement,
-                value=raw_value / self._freq_settings.divisor,
-                unit=self._freq_settings.unit,
-                timestamp=datetime.now(UTC),
-                tags=dict(self._freq_settings.tags),
-            )
-        except FileNotFoundError:
-            logger.error(f"Frequency sensor not found. Tried: {self._freq_settings.paths}")
-            raise
-        except (OSError, ValueError) as e:
-            logger.error(f"Failed to read frequency: {e}")
-            raise
+        return SensorReadResult(readings=readings, failures=failures)

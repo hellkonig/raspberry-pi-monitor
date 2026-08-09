@@ -1,17 +1,15 @@
 from typing import Protocol
 
-from src.domain.entities import SensorReading
+from src.domain.entities import SensorReading, SensorReadResult
 
 
-class SensorReader(Protocol):
-    """Port for reading system sensors."""
+class SensorSource(Protocol):
+    """Port for reading all configured sensors."""
 
-    def read_cpu_temperature(self) -> SensorReading: ...
-    def read_cpu_frequency(self) -> SensorReading: ...
+    def read_all(self) -> SensorReadResult: ...
 
 
 class MetricsStorage(Protocol):
     """Port for storing metrics."""
 
-    def write(self, reading: SensorReading) -> None: ...
     def write_batch(self, readings: list[SensorReading]) -> None: ...

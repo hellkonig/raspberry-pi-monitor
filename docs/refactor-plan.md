@@ -287,6 +287,18 @@ Out of scope for these pull requests:
 - Adding `/live` or `/ready` endpoints.
 - Adding retries, buffering, new services, or additional host metrics.
 
+Implementation status:
+- `SensorSource.read_all()` now reads every configured file-backed sensor without
+  application-layer sensor-specific calls.
+- Valid readings survive individual sensor failures and are submitted through one
+  `MetricsStorage.write_batch()` call per cycle.
+- Collection results explicitly report `success`, `degraded`, or `failed`, with
+  per-sensor failure context and no empty storage writes.
+- Existing InfluxDB measurement names, tags, UTC timestamps, and Prometheus gauges remain
+  compatible.
+- Unit tests cover generic reads, partial and total sensor failures, batch writes, and
+  storage failures.
+
 ## Milestone 4: Separate HTTP And Telemetry
 Keep `main.py` focused on dependency wiring and startup.
 

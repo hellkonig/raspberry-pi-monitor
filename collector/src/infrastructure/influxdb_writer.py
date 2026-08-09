@@ -5,6 +5,7 @@ from influxdb_client import InfluxDBClient, Point
 from influxdb_client.client.write_api import SYNCHRONOUS
 
 from src.domain.entities import SensorReading
+from src.domain.errors import StorageWriteError
 from src.domain.ports import MetricsStorage
 
 logger = logging.getLogger(__name__)
@@ -19,25 +20,6 @@ class InfluxDBWriter(MetricsStorage):
         self._org = org
         self._bucket = bucket
         logger.info(f"Initialized InfluxDB writer: {url}, bucket={bucket}, org={org}")
-
-    def write(self, reading: SensorReading) -> None:
-        """Write a single sensor reading to InfluxDB."""
-        try:
-            point = (
-                Point(measurement_name=reading.name)
-                .field("value", reading.value)
-                .tag("unit", reading.unit)
-                .time(reading.timestamp)
-            )
-            if reading.tags:
-                for key, value in reading.tags.items():
-                    point = point.tag(key, value)
-
-            self._write_api.write(bucket=self._bucket, org=self._org, record=point)
-            logger.debug(f"Wrote {reading.name}={reading.value} {reading.unit}")
-        except Exception as e:
-            logger.error(f"Failed to write {reading.name} to InfluxDB: {e}")
-            raise
 
     def write_batch(self, readings: list[SensorReading]) -> None:
         """Write multiple sensor readings to InfluxDB."""
@@ -57,9 +39,9 @@ class InfluxDBWriter(MetricsStorage):
 
             self._write_api.write(bucket=self._bucket, org=self._org, record=points)
             logger.debug(f"Wrote batch of {len(readings)} readings")
-        except Exception as e:
-            logger.error(f"Failed to write batch to InfluxDB: {e}")
-            raise
+        except Exception as error:
+            logger.error(f"Failed to write batch to InfluxDB: {error}")
+            raise StorageWriteError(str(error)) from error
 
     def close(self) -> None:
         """Close the InfluxDB client."""

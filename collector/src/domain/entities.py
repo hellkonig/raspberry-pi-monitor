@@ -1,5 +1,6 @@
 from dataclasses import dataclass
 from datetime import datetime
+from enum import StrEnum
 
 
 @dataclass(frozen=True)
@@ -17,10 +18,36 @@ class SensorReading:
             object.__setattr__(self, "tags", {})
 
 
-@dataclass
-class SystemMetrics:
-    """Aggregate of all system metrics at a point in time."""
+@dataclass(frozen=True)
+class SensorReadFailure:
+    """Details about one configured sensor that could not be read."""
 
-    cpu_temperature: SensorReading
-    cpu_frequency: SensorReading
-    collected_at: datetime
+    sensor_name: str
+    error_type: str
+    message: str
+
+
+@dataclass(frozen=True)
+class SensorReadResult:
+    """Readings and failures produced while polling configured sensors."""
+
+    readings: list[SensorReading]
+    failures: list[SensorReadFailure]
+
+
+class CollectionStatus(StrEnum):
+    """Outcome of one collection and storage cycle."""
+
+    SUCCESS = "success"
+    DEGRADED = "degraded"
+    FAILED = "failed"
+
+
+@dataclass(frozen=True)
+class CollectionResult:
+    """Summary of one completed collection cycle."""
+
+    status: CollectionStatus
+    readings_written: int
+    sensor_failures: list[SensorReadFailure]
+    storage_error: str | None = None
