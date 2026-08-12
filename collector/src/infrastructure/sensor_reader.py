@@ -67,7 +67,14 @@ class HostSensorReader:
             raise SensorReadError(sensor_name, error) from error
 
     def read_all(self) -> SensorReadResult:
-        """Read every configured sensor while preserving successful readings."""
+        """Read every configured sensor while preserving successful readings.
+
+        Individual sensor failures are captured in the result so they do not prevent
+        other configured sensors from producing readings.
+
+        Returns:
+            Successful readings and contextual failures from this polling attempt.
+        """
         readings: list[SensorReading] = []
         failures: list[SensorReadFailure] = []
 

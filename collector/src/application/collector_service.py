@@ -14,6 +14,13 @@ class CollectorService:
     """Orchestrates sensor reading and storage."""
 
     def __init__(self, sensor_source: SensorSource, storage: MetricsStorage, settings: Settings):
+        """Initialize collection orchestration with its external dependencies.
+
+        Args:
+            sensor_source: Source that polls all configured sensors.
+            storage: Destination for collection-cycle reading batches.
+            settings: Validated runtime configuration for the collector loop.
+        """
         self._sensor_source = sensor_source
         self._storage = storage
         self._settings = settings

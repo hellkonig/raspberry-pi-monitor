@@ -22,7 +22,15 @@ class InfluxDBWriter(MetricsStorage):
         logger.info(f"Initialized InfluxDB writer: {url}, bucket={bucket}, org={org}")
 
     def write_batch(self, readings: list[SensorReading]) -> None:
-        """Write multiple sensor readings to InfluxDB."""
+        """Write one collection-cycle batch to InfluxDB.
+
+        Args:
+            readings: Non-empty sensor readings to convert to InfluxDB points and write
+                together.
+
+        Raises:
+            StorageWriteError: If point construction or the InfluxDB write fails.
+        """
         try:
             points = []
             for reading in readings:
