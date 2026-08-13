@@ -84,6 +84,13 @@ class MetricsStorage(Protocol):
     def write_batch(self, readings: list[SensorReading]) -> None: ...
 ```
 
+These ports use Python's structural typing. Infrastructure adapters do not need to
+inherit from the protocol explicitly; they satisfy a port by implementing methods with
+compatible signatures. For example, `HostSensorReader.read_all()` makes
+`HostSensorReader` a valid `SensorSource`, and `InfluxDBWriter.write_batch()` makes
+`InfluxDBWriter` a valid `MetricsStorage`. The application depends on these port
+contracts rather than the concrete adapter classes.
+
 Current collection behavior:
 
 1. Read every configured file-backed sensor through `SensorSource.read_all()`.
