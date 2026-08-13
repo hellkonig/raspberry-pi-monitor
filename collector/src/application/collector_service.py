@@ -3,7 +3,9 @@ import signal
 import time
 
 from src.config.settings import Settings
-from src.domain.ports import MetricsStorage, SensorReader
+from src.domain.entities import CollectionResult, CollectionStatus
+from src.domain.errors import StorageWriteError
+from src.domain.ports import MetricsStorage, SensorSource
 
 logger = logging.getLogger(__name__)
 
@@ -11,8 +13,15 @@ logger = logging.getLogger(__name__)
 class CollectorService:
     """Orchestrates sensor reading and storage."""
 
-    def __init__(self, sensor_reader: SensorReader, storage: MetricsStorage, settings: Settings):
-        self._sensor_reader = sensor_reader
+    def __init__(self, sensor_source: SensorSource, storage: MetricsStorage, settings: Settings):
+        """Initialize collection orchestration with its external dependencies.
+
+        Args:
+            sensor_source: Source that polls all configured sensors.
+            storage: Destination for collection-cycle reading batches.
+            settings: Validated runtime configuration for the collector loop.
+        """
+        self._sensor_source = sensor_source
         self._storage = storage
         self._settings = settings
         self._running = False
@@ -39,22 +48,52 @@ class CollectorService:
 
         logger.info("Collector stopped")
 
-    def _collect_once(self) -> None:
-        """Single collection iteration."""
+    def _collect_once(self) -> CollectionResult:
+        """Collect and store one batch of available sensor readings."""
         start_time = time.perf_counter()
+        sensor_result = self._sensor_source.read_all()
 
-        cpu_temp = self._sensor_reader.read_cpu_temperature()
-        cpu_freq = self._sensor_reader.read_cpu_frequency()
+        if not sensor_result.readings:
+            result = CollectionResult(
+                status=CollectionStatus.FAILED,
+                readings_written=0,
+                sensor_failures=sensor_result.failures,
+            )
+            self._log_result(result, start_time)
+            return result
 
-        self._storage.write(cpu_temp)
-        self._storage.write(cpu_freq)
+        try:
+            self._storage.write_batch(sensor_result.readings)
+        except StorageWriteError as error:
+            result = CollectionResult(
+                status=CollectionStatus.FAILED,
+                readings_written=0,
+                sensor_failures=sensor_result.failures,
+                storage_error=str(error),
+            )
+            self._log_result(result, start_time)
+            return result
 
-        duration_ms = (time.perf_counter() - start_time) * 1000
         self._last_collection_time = time.time()
+        status = CollectionStatus.DEGRADED if sensor_result.failures else CollectionStatus.SUCCESS
+        result = CollectionResult(
+            status=status,
+            readings_written=len(sensor_result.readings),
+            sensor_failures=sensor_result.failures,
+        )
+        self._log_result(result, start_time)
+        return result
 
+    def _log_result(self, result: CollectionResult, start_time: float) -> None:
+        """Log an explicit summary for a completed collection cycle."""
+        duration_ms = (time.perf_counter() - start_time) * 1000
         logger.info(
-            f"Collected: temp={cpu_temp.value:.1f}°C, freq={cpu_freq.value:.0f}MHz "
-            f"in {duration_ms:.1f}ms"
+            "Collection completed: status=%s readings_written=%d "
+            "sensor_failures=%d duration_ms=%.1f",
+            result.status,
+            result.readings_written,
+            len(result.sensor_failures),
+            duration_ms,
         )
 
     def _handle_shutdown(self, signum, frame) -> None:

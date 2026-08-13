@@ -5,7 +5,13 @@ import pytest
 from src.application import collector_service
 from src.application.collector_service import CollectorService
 from src.config.settings import Settings
-from src.domain.entities import SensorReading
+from src.domain.entities import (
+    CollectionStatus,
+    SensorReadFailure,
+    SensorReading,
+    SensorReadResult,
+)
+from src.domain.errors import StorageWriteError
 
 
 def make_reading(name: str, value: float, unit: str) -> SensorReading:
@@ -14,79 +20,120 @@ def make_reading(name: str, value: float, unit: str) -> SensorReading:
     )
 
 
-class FakeSensorReader:
-    def __init__(self, error: Exception | None = None) -> None:
-        self.error = error
-        self.temperature = make_reading("cpu_temperature", 42.0, "celsius")
-        self.frequency = make_reading("cpu_frequency", 1500.0, "mhz")
+class FakeSensorSource:
+    def __init__(self, result: SensorReadResult) -> None:
+        self.result = result
 
-    def read_cpu_temperature(self) -> SensorReading:
-        if self.error:
-            raise self.error
-        return self.temperature
-
-    def read_cpu_frequency(self) -> SensorReading:
-        return self.frequency
+    def read_all(self) -> SensorReadResult:
+        return self.result
 
 
 class FakeStorage:
-    def __init__(self, error: Exception | None = None) -> None:
+    def __init__(self, error: StorageWriteError | None = None) -> None:
         self.error = error
-        self.written: list[SensorReading] = []
-
-    def write(self, reading: SensorReading) -> None:
-        if self.error:
-            raise self.error
-        self.written.append(reading)
+        self.batches: list[list[SensorReading]] = []
 
     def write_batch(self, readings: list[SensorReading]) -> None:
-        self.written.extend(readings)
+        if self.error:
+            raise self.error
+        self.batches.append(readings)
 
 
 def make_settings() -> Settings:
     return Settings(collector={"interval_seconds": 1}, influxdb={"token": "token"})
 
 
-def test_collect_once_writes_temperature_and_frequency(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    monkeypatch.setattr(collector_service.time, "time", lambda: 1234.5)
-    monkeypatch.setattr(collector_service.time, "perf_counter", lambda: 10.0)
-    sensor_reader = FakeSensorReader()
-    storage = FakeStorage()
-    service = CollectorService(
-        sensor_reader=sensor_reader, storage=storage, settings=make_settings()
+def make_failure(sensor_name: str = "cpu_temp") -> SensorReadFailure:
+    return SensorReadFailure(
+        sensor_name=sensor_name,
+        error_type="FileNotFoundError",
+        message="missing sensor",
     )
 
-    service._collect_once()
 
-    assert storage.written == [sensor_reader.temperature, sensor_reader.frequency]
-    assert service.get_last_collection_time() == 1234.5
-
-
-def test_collect_once_propagates_sensor_failures() -> None:
-    storage = FakeStorage()
-    service = CollectorService(
-        sensor_reader=FakeSensorReader(error=FileNotFoundError("missing sensor")),
+def make_service(
+    sensor_result: SensorReadResult,
+    storage: FakeStorage,
+) -> CollectorService:
+    return CollectorService(
+        sensor_source=FakeSensorSource(sensor_result),
         storage=storage,
         settings=make_settings(),
     )
 
-    with pytest.raises(FileNotFoundError, match="missing sensor"):
-        service._collect_once()
 
-    assert storage.written == []
+def test_collect_once_writes_one_successful_batch(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(collector_service.time, "time", lambda: 1234.5)
+    monkeypatch.setattr(collector_service.time, "perf_counter", lambda: 10.0)
+    readings = [
+        make_reading("cpu_temperature", 42.0, "celsius"),
+        make_reading("cpu_frequency", 1500.0, "mhz"),
+    ]
+    storage = FakeStorage()
+    service = make_service(SensorReadResult(readings=readings, failures=[]), storage)
+
+    result = service._collect_once()
+
+    assert result.status is CollectionStatus.SUCCESS
+    assert result.readings_written == 2
+    assert result.sensor_failures == []
+    assert storage.batches == [readings]
+    assert service.get_last_collection_time() == 1234.5
+
+
+def test_collect_once_preserves_readings_when_one_sensor_fails(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(collector_service.time, "time", lambda: 1234.5)
+    reading = make_reading("cpu_frequency", 1500.0, "mhz")
+    failure = make_failure()
+    storage = FakeStorage()
+    service = make_service(
+        SensorReadResult(readings=[reading], failures=[failure]),
+        storage,
+    )
+
+    result = service._collect_once()
+
+    assert result.status is CollectionStatus.DEGRADED
+    assert result.readings_written == 1
+    assert result.sensor_failures == [failure]
+    assert storage.batches == [[reading]]
+    assert service.get_last_collection_time() == 1234.5
+
+
+def test_collect_once_does_not_write_an_empty_batch() -> None:
+    failure = make_failure()
+    storage = FakeStorage()
+    service = make_service(
+        SensorReadResult(readings=[], failures=[failure]),
+        storage,
+    )
+
+    result = service._collect_once()
+
+    assert result.status is CollectionStatus.FAILED
+    assert result.readings_written == 0
+    assert result.sensor_failures == [failure]
+    assert storage.batches == []
     assert service.get_last_collection_time() is None
 
 
-def test_collect_once_propagates_storage_failures() -> None:
-    service = CollectorService(
-        sensor_reader=FakeSensorReader(),
-        storage=FakeStorage(error=RuntimeError("write failed")),
-        settings=make_settings(),
+def test_collect_once_returns_failed_when_storage_write_fails() -> None:
+    storage = FakeStorage(error=StorageWriteError("write failed"))
+    service = make_service(
+        SensorReadResult(
+            readings=[make_reading("cpu_temperature", 42.0, "celsius")],
+            failures=[],
+        ),
+        storage,
     )
 
-    with pytest.raises(RuntimeError, match="write failed"):
-        service._collect_once()
+    result = service._collect_once()
 
+    assert result.status is CollectionStatus.FAILED
+    assert result.readings_written == 0
+    assert result.storage_error == "write failed"
     assert service.get_last_collection_time() is None

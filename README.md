@@ -127,8 +127,15 @@ sensors:
 `measurement` controls the InfluxDB series name. Keep the default unless you also update
 the corresponding Grafana queries.
 
-The current collector reads CPU temperature and CPU frequency. Adding new metrics still
-requires code changes in the sensor reader and collector service.
+The collector reads every file-backed sensor defined under `sensors`. Adding another
+sensor with the same file-and-divisor model requires configuration only; it does not
+require application-layer changes.
+
+Each collection interval reads all configured sensors and writes the available readings
+to InfluxDB in one batch. A cycle is `success` when every sensor is stored, `degraded`
+when valid readings are stored despite one or more sensor failures, and `failed` when no
+sensor can be read or the storage write fails. Sensor failures are logged with the
+configuration key, error type, and message.
 
 ## Monitoring Services
 

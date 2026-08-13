@@ -1,7 +1,5 @@
 from pathlib import Path
 
-import pytest
-
 from src.config.settings import SensorSettings
 from src.infrastructure.sensor_reader import HostSensorReader
 
@@ -12,109 +10,124 @@ def write_sensor(path: Path, value: str) -> str:
     return str(path)
 
 
-def make_temp_settings(paths: list[str]) -> SensorSettings:
+def make_sensor(
+    measurement: str,
+    paths: list[str],
+    unit: str,
+    divisor: float = 1000,
+    tags: dict[str, str] | None = None,
+) -> SensorSettings:
     return SensorSettings(
-        measurement="cpu_temperature",
+        measurement=measurement,
         paths=paths,
-        unit="celsius",
-        divisor=1000,
-        tags={"sensor": "thermal_zone0"},
+        unit=unit,
+        divisor=divisor,
+        tags=tags or {},
     )
 
 
-def make_freq_settings(paths: list[str]) -> SensorSettings:
-    return SensorSettings(
-        measurement="cpu_frequency",
-        paths=paths,
-        unit="mhz",
-        divisor=1000,
-        tags={"cpu": "cpu0"},
-    )
-
-
-def test_temperature_reads_first_available_path(tmp_path: Path) -> None:
-    first_path = write_sensor(tmp_path / "thermal_zone0" / "temp", "42000\n")
-    second_path = write_sensor(tmp_path / "thermal_zone1" / "temp", "99000\n")
-
+def test_read_all_reads_every_configured_sensor(tmp_path: Path) -> None:
+    temp_path = write_sensor(tmp_path / "thermal_zone0" / "temp", "42000\n")
+    freq_path = write_sensor(tmp_path / "cpu0" / "scaling_cur_freq", "1500000\n")
     reader = HostSensorReader(
-        temp_settings=make_temp_settings([first_path, second_path]),
-        freq_settings=make_freq_settings([str(tmp_path / "unused_freq")]),
+        {
+            "cpu_temp": make_sensor(
+                "cpu_temperature",
+                [temp_path],
+                "celsius",
+                tags={"sensor": "thermal_zone0"},
+            ),
+            "cpu_frequency": make_sensor(
+                "cpu_frequency",
+                [freq_path],
+                "mhz",
+                tags={"cpu": "cpu0"},
+            ),
+        }
     )
 
-    reading = reader.read_cpu_temperature()
+    result = reader.read_all()
 
-    assert reading.name == "cpu_temperature"
-    assert reading.value == 42.0
-    assert reading.unit == "celsius"
-    assert reading.tags == {"sensor": "thermal_zone0"}
+    assert [reading.name for reading in result.readings] == [
+        "cpu_temperature",
+        "cpu_frequency",
+    ]
+    assert [reading.value for reading in result.readings] == [42.0, 1500.0]
+    assert [reading.unit for reading in result.readings] == ["celsius", "mhz"]
+    assert result.readings[0].tags == {"sensor": "thermal_zone0"}
+    assert result.readings[1].tags == {"cpu": "cpu0"}
+    assert all(reading.timestamp.tzinfo is not None for reading in result.readings)
+    assert result.failures == []
 
 
-def test_temperature_falls_back_to_later_path(tmp_path: Path) -> None:
-    missing_path = tmp_path / "missing" / "temp"
+def test_read_all_uses_first_available_fallback_path(tmp_path: Path) -> None:
     fallback_path = write_sensor(tmp_path / "thermal_zone1" / "temp", "36000\n")
-
     reader = HostSensorReader(
-        temp_settings=make_temp_settings([str(missing_path), fallback_path]),
-        freq_settings=make_freq_settings([str(tmp_path / "unused_freq")]),
+        {
+            "cpu_temp": make_sensor(
+                "cpu_temperature",
+                [str(tmp_path / "missing"), fallback_path],
+                "celsius",
+            )
+        }
     )
 
-    reading = reader.read_cpu_temperature()
+    result = reader.read_all()
 
-    assert reading.value == 36.0
+    assert [reading.value for reading in result.readings] == [36.0]
+    assert result.failures == []
 
 
-def test_temperature_raises_when_no_path_exists(tmp_path: Path) -> None:
+def test_read_all_preserves_valid_readings_and_records_sensor_failure(tmp_path: Path) -> None:
+    freq_path = write_sensor(tmp_path / "cpu0" / "scaling_cur_freq", "1500000\n")
     reader = HostSensorReader(
-        temp_settings=make_temp_settings([str(tmp_path / "missing" / "temp")]),
-        freq_settings=make_freq_settings([str(tmp_path / "unused_freq")]),
+        {
+            "cpu_temp": make_sensor(
+                "cpu_temperature",
+                [str(tmp_path / "missing_temp")],
+                "celsius",
+            ),
+            "cpu_frequency": make_sensor("cpu_frequency", [freq_path], "mhz"),
+        }
     )
 
-    with pytest.raises(FileNotFoundError, match="None of the paths exist"):
-        reader.read_cpu_temperature()
+    result = reader.read_all()
+
+    assert [reading.name for reading in result.readings] == ["cpu_frequency"]
+    assert len(result.failures) == 1
+    assert result.failures[0].sensor_name == "cpu_temp"
+    assert result.failures[0].error_type == "FileNotFoundError"
+    assert "None of the paths exist" in result.failures[0].message
 
 
-def test_temperature_raises_for_invalid_numeric_content(tmp_path: Path) -> None:
+def test_read_all_records_invalid_numeric_content(tmp_path: Path) -> None:
     temp_path = write_sensor(tmp_path / "thermal_zone0" / "temp", "not-a-number\n")
-    reader = HostSensorReader(
-        temp_settings=make_temp_settings([temp_path]),
-        freq_settings=make_freq_settings([str(tmp_path / "unused_freq")]),
-    )
+    reader = HostSensorReader({"cpu_temp": make_sensor("cpu_temperature", [temp_path], "celsius")})
 
-    with pytest.raises(ValueError):
-        reader.read_cpu_temperature()
+    result = reader.read_all()
 
-
-def test_frequency_uses_current_name_unit_divisor_and_tags(tmp_path: Path) -> None:
-    freq_path = write_sensor(tmp_path / "cpu0" / "cpufreq" / "scaling_cur_freq", "1500000\n")
-    reader = HostSensorReader(
-        temp_settings=make_temp_settings([str(tmp_path / "unused_temp")]),
-        freq_settings=make_freq_settings([freq_path]),
-    )
-
-    reading = reader.read_cpu_frequency()
-
-    assert reading.name == "cpu_frequency"
-    assert reading.value == 1500.0
-    assert reading.unit == "mhz"
-    assert reading.tags == {"cpu": "cpu0"}
+    assert result.readings == []
+    assert result.failures[0].sensor_name == "cpu_temp"
+    assert result.failures[0].error_type == "ValueError"
 
 
-def test_temperature_uses_configured_measurement_unit_divisor_and_tags(tmp_path: Path) -> None:
+def test_read_all_uses_configured_measurement_unit_divisor_and_tags(tmp_path: Path) -> None:
     temp_path = write_sensor(tmp_path / "thermal_zone0" / "temp", "42000\n")
     reader = HostSensorReader(
-        temp_settings=SensorSettings(
-            measurement="board_temperature",
-            paths=[temp_path],
-            unit="fahrenheit_source",
-            divisor=100,
-            tags={"sensor": "custom-zone", "board": "pi"},
-        ),
-        freq_settings=make_freq_settings([str(tmp_path / "unused_freq")]),
+        {
+            "board_temp": make_sensor(
+                "board_temperature",
+                [temp_path],
+                "fahrenheit_source",
+                divisor=100,
+                tags={"sensor": "custom-zone", "board": "pi"},
+            )
+        }
     )
 
-    reading = reader.read_cpu_temperature()
+    result = reader.read_all()
 
-    assert reading.name == "board_temperature"
-    assert reading.value == 420.0
-    assert reading.unit == "fahrenheit_source"
-    assert reading.tags == {"sensor": "custom-zone", "board": "pi"}
+    assert result.readings[0].name == "board_temperature"
+    assert result.readings[0].value == 420.0
+    assert result.readings[0].unit == "fahrenheit_source"
+    assert result.readings[0].tags == {"sensor": "custom-zone", "board": "pi"}
