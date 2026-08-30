@@ -323,6 +323,65 @@ Exit criteria:
 - Application telemetry is explicit and unit tested.
 - `main.py` contains composition logic rather than implementation details.
 
+### Milestone 4 Delivery Plan
+Deliver this milestone through two sequential pull requests. The HTTP extraction is a
+behavior-preserving boundary change; collection telemetry follows after that adapter is
+established.
+
+#### Pull Request 1: Extract The Collector HTTP Server
+Suggested branch: `refactor/extract-http-server`
+
+Scope:
+- Move the existing `/health` and `/metrics` request handling into
+  `infrastructure/http_server.py`.
+- Give the HTTP adapter explicit start and stop lifecycle methods while keeping its
+  background thread daemonized.
+- Inject the existing Prometheus renderer so metric definitions remain outside the HTTP
+  adapter.
+- Add socket-free unit tests for route responses and server lifecycle.
+- Keep `main.py` responsible for constructing and starting the adapter.
+
+Compatibility requirements:
+- Preserve the static `/health` response and existing `/metrics` registry output.
+- Keep the collector bound to the configured port on all interfaces.
+- Do not change collection behavior, Prometheus metric names, or health semantics.
+
+Out of scope:
+- Moving Prometheus instruments out of `main.py`.
+- Removing the storage write monkey-patch.
+- Adding collection outcome or error metrics.
+- Adding `/live`, `/ready`, or stateful health reporting.
+
+Suggested pull request title:
+```text
+refactor(http): extract collector HTTP server
+```
+
+Implementation status:
+- `CollectorHttpServer` owns request handling, background serving, and shutdown.
+- `main.py` injects the existing Prometheus registry renderer and retains current metric
+  tracking behavior.
+- Unit tests cover `/health`, `/metrics`, unknown paths, and lifecycle without opening a
+  network socket.
+
+#### Pull Request 2: Add Explicit Collection Telemetry
+Suggested branch: `feat/record-collection-telemetry`
+
+Scope:
+- Add a typed application-facing telemetry port for completed collection cycles.
+- Move Prometheus instruments into `infrastructure/prometheus_metrics.py`.
+- Remove the storage write monkey-patch from `main.py`.
+- Record collection outcomes, durations, last-success time, written reading counts,
+  per-sensor read errors, and storage write errors.
+- Preserve the existing CPU temperature and frequency gauges.
+- Use structured collection and adapter log events without including secrets.
+- Add application and Prometheus adapter unit tests and update metric documentation.
+
+Suggested pull request title:
+```text
+feat(telemetry): record collection outcomes
+```
+
 ## Milestone 5: Add Real Health Reporting
 Replace the unconditional healthy response.
 

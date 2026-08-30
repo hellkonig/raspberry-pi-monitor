@@ -47,6 +47,7 @@ raspberry_pi_monitor/
 │   │   │   ├── entities.py
 │   │   │   └── ports.py
 │   │   ├── infrastructure/
+│   │   │   ├── http_server.py
 │   │   │   ├── influxdb_writer.py
 │   │   │   └── sensor_reader.py
 │   │   └── main.py
@@ -71,7 +72,7 @@ The collector follows a layered structure:
 - `application/` orchestrates collection cycles.
 - `infrastructure/` contains adapters for host sensor files and InfluxDB writes.
 - `config/` loads YAML and environment-backed settings.
-- `main.py` wires settings, adapters, the HTTP server, metrics, and the collector loop.
+- `main.py` wires settings, adapters, metrics, and the collector loop.
 
 Application-facing ports:
 
@@ -235,8 +236,13 @@ Current collector endpoints:
 - `GET /health` returns a static healthy response.
 - `GET /metrics` returns Prometheus metrics from the process registry.
 
+`infrastructure/http_server.py` owns the request handler and background server lifecycle.
+`main.py` supplies the existing Prometheus registry renderer, starts the server, and
+stops it during process cleanup. Metric definitions and write tracking remain in
+`main.py` until the collection telemetry follow-up described in `docs/refactor-plan.md`.
+
 The existing `cpu_temperature_celsius` and `cpu_frequency_mhz` gauges are updated after
-a successful batch write. HTTP and Prometheus extraction remains future refactor work.
+a successful batch write. Prometheus extraction remains follow-up refactor work.
 
 Because `docker-compose.yml` does not publish collector port `5000`, these endpoints are
 available inside the collector container and Docker network by default.

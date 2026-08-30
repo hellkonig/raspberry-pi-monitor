@@ -1,8 +1,5 @@
-import json
 import logging
 import sys
-from http.server import BaseHTTPRequestHandler, HTTPServer
-from threading import Thread
 
 from prometheus_client import Counter, Gauge, generate_latest
 from pydantic import ValidationError
@@ -10,6 +7,7 @@ from pydantic import ValidationError
 from src.application.collector_service import CollectorService
 from src.config.settings import get_settings
 from src.domain.entities import SensorReading
+from src.infrastructure.http_server import CollectorHttpServer
 from src.infrastructure.influxdb_writer import InfluxDBWriter
 from src.infrastructure.sensor_reader import HostSensorReader
 
@@ -17,41 +15,12 @@ from src.infrastructure.sensor_reader import HostSensorReader
 logging.basicConfig(level=logging.INFO, format="%(message)s", stream=sys.stdout)
 logger = logging.getLogger(__name__)
 
-
 # Prometheus metrics
 collection_errors = Counter("collector_errors_total", "Total collection errors", ["error_type"])
 
 cpu_temperature = Gauge("cpu_temperature_celsius", "Current CPU temperature in Celsius")
 
 cpu_frequency = Gauge("cpu_frequency_mhz", "Current CPU frequency in MHz")
-
-
-class HealthCheckHandler(BaseHTTPRequestHandler):
-    """HTTP handler for health check and metrics."""
-
-    def do_GET(self) -> None:
-        if self.path == "/health":
-            self.send_response(200)
-            self.send_header("Content-Type", "application/json")
-            response = {"status": "healthy", "version": "1.0.0"}
-            self.wfile.write(json.dumps(response).encode())
-        elif self.path == "/metrics":
-            self.send_response(200)
-            self.send_header("Content-Type", "text/plain")
-            self.wfile.write(generate_latest())
-        else:
-            self.send_response(404)
-        self.end_headers()
-
-    def log_message(self, format, *args) -> None:
-        pass  # Suppress HTTP logging
-
-
-def start_http_server(port: int) -> None:
-    """Start HTTP server for health checks and metrics."""
-    server = HTTPServer(("0.0.0.0", port), HealthCheckHandler)
-    logger.info(f"Started HTTP server on port {port}")
-    server.serve_forever()
 
 
 def main() -> None:
@@ -67,16 +36,11 @@ def main() -> None:
     # Configure logging level
     logging.getLogger().setLevel(settings.collector.log_level)
 
-    # Start HTTP server for health checks
-    http_thread = Thread(
-        target=start_http_server, args=(settings.collector.metrics_port,), daemon=True
-    )
-    http_thread.start()
-
-    # Initialize components
+    http_server = CollectorHttpServer(settings.collector.metrics_port, generate_latest)
     sensor_source = HostSensorReader(settings.sensors)
 
     try:
+        http_server.start()
         with InfluxDBWriter(
             url=settings.influxdb.url,
             token=settings.influxdb.token,
@@ -99,7 +63,9 @@ def main() -> None:
 
             # Create and run collector
             collector = CollectorService(
-                sensor_source=sensor_source, storage=storage, settings=settings
+                sensor_source=sensor_source,
+                storage=storage,
+                settings=settings,
             )
             collector.start()
 
@@ -109,6 +75,8 @@ def main() -> None:
         collection_errors.labels(error_type="startup").inc()
         logger.exception("Fatal error")
         sys.exit(1)
+    finally:
+        http_server.stop()
 
 
 if __name__ == "__main__":
